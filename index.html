@@ -25,6 +25,7 @@ header h1{font-family:var(--serif);font-size:26px;font-weight:500;line-height:1.
 .hero small{display:block;color:var(--mute);font-size:13px}
 .hero .big{font-family:var(--serif);font-size:52px;font-weight:400;line-height:1.1;letter-spacing:-.02em;margin:8px 0 12px}
 .hero .neg{color:var(--neg)}
+.hero.boxed{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px;margin-top:4px}
 .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0}
 .mini{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 14px}
 .mini small{color:var(--mute);font-size:12px;display:flex;align-items:center;gap:6px}
@@ -218,7 +219,7 @@ function resumen(l){
  const pct=inc>0?Math.round(sav/inc*100):0;
  const outK=[...typesOf('exp'),...typesOf('inv'),...typesOf('sav')];
  const chartIt=[...outK.map(k=>[sum(l,k),T[k].v,T[k].n,T[k].s]),...(sav>0?[[sav,'--sav',SAV_META.n,SAV_META.n]]:[])];
- return `<div class="hero"><small>${esc(SAV_META.n)} del mes</small><div class="big ${sav<0?'neg':''}">${eur(sav)}</div><small>${inc>0?(sav>=0?`Es el ${pct}% de tus ingresos`:'Gastas e inviertes más de lo que ingresas'):'Añade tus ingresos para ver tu ahorro'}</small></div>
+ return `<div class="hero boxed"><small>${esc(SAV_META.n)} del mes</small><div class="big ${sav<0?'neg':''}">${eur(sav)}</div><small>${inc>0?(sav>=0?`Es el ${pct}% de tus ingresos`:'Gastas e inviertes más de lo que ingresas'):'Añade tus ingresos para ver tu ahorro'}</small></div>
  <div class="tri"><button class="mini" style="text-align:left" onclick="go('income')"><small><i class="dot" style="background:var(--inc)"></i>${esc(T.income.n)}</small><b>${eur(inc)}</b></button><button class="mini" style="text-align:left" onclick="go('gastos')"><small><i class="dot" style="background:var(--exp)"></i>Gastos</small><b>${eur(exp)}</b></button><button class="mini" style="text-align:left" onclick="go('ahorro')"><small><i class="dot" style="background:var(--inv)"></i>${esc(T.invest.n)}</small><b>${eur(inv)}</b></button></div>
  <div class="card"><h2>Informe mensual</h2>${monthChart(chartIt,inc)}
  <div style="margin-top:10px">${outK.map(k=>{const v=sum(l,k);return `<button class="blk" onclick="go('${T[k].g==='exp'?'gastos':'ahorro'}')"><i class="dot" style="background:${T[k].c}"></i>${esc(T[k].n)}<b>${eur(v)} <small style="color:var(--mute)">${pc(v,inc)}</small></b></button>`}).join('')}<div class="blk"><i class="dot" style="background:var(--sav)"></i>${esc(SAV_META.n)}<b>${eur(sav)}</b></div></div></div>
@@ -378,7 +379,7 @@ function renderYear(){
  const btn=(k,n,cur,fn)=>`<button class="${cur===k?'on':''}" ${cur===k?'style="background:var(--brand)"':''} onclick="${fn}">${n}</button>`;
  
  $('#app').innerHTML=`<header><button class="arr" aria-label="Año anterior" onclick="V.y--;render()">‹</button><h1>${V.y}</h1><button class="arr" aria-label="Año siguiente" onclick="V.y++;render()">›</button></header>${modeSeg()}
- <div class="hero"><small>Ahorro del año</small><div class="big ${ta<0?'neg':''}">${eur(ta)}</div><small>${ti>0?`Has ahorrado el ${pct1(ta,ti)} de tus ingresos`:'Aún no hay movimientos este año'}</small></div>
+ <div class="hero boxed"><small>Ahorro del año</small><div class="big ${ta<0?'neg':''}">${eur(ta)}</div><small>${ti>0?`Has ahorrado el ${pct1(ta,ti)} de tus ingresos`:'Aún no hay movimientos este año'}</small></div>
  <div class="tri"><div class="mini"><small><i class="dot" style="background:var(--inc)"></i>Ingresos</small><b>${eur(ti)}</b></div><div class="mini"><small><i class="dot" style="background:var(--exp)"></i>Gastos</small><b>${eur(te)}</b></div><div class="mini"><small><i class="dot" style="background:var(--inv)"></i>Inversión</small><b>${eur(tv)}</b></div></div>
  <div class="card"><h2>Evolución mes a mes</h2><div class="seg" style="margin-bottom:10px">${btn('line','Líneas',ct,"V.ct='line';render()")}${btn('col','Columnas',ct,"V.ct='col';render()")}</div>${ch}<div class="leg" role="group" aria-label="Series del gráfico">${ser.map(s=>`<button class="lg ${V.vis[s[2]]?'':'off'}" aria-pressed="${V.vis[s[2]]}" onclick="togVis('${s[2]}')"><i class="dot" style="background:var(${s[0]})"></i>${s[1]}</button>`).join('')}</div>${ct==='col'?'<div class="leg"><span>Gastos agrupa fijos, semifijos y variables; cada uno con su color. Ingresos se ve como una marca verde.</span></div>':''}</div>
  <div class="card"><h2>Meses a destacar</h2>${A.length?`<div class="tri" style="grid-template-columns:1fr 1fr;margin:0">${hl.map(([t,d,fn])=>`<div class="mini"><small>${t}</small><b>${d.nm}</b><small>${eur(fn(d))}</small></div>`).join('')}</div>`:'<div class="empty">Cuando tengas movimientos verás aquí tus meses de más y menos ahorro y gasto.</div>'}</div>
