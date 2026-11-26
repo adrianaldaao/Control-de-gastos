@@ -451,9 +451,18 @@ function incView(l){
  const tot=sumG(l,'inc');
  return ks.map(k=>acc(l,k,tot)).join('');
 }
+function movRow(t){
+ const c=T[t.type].c,isInc=T[t.type].g==='inc',sg=isInc===(t.amount>=0)?'+':'−',
+  pd=['fixed','debt'].includes(t.type)?`<span class="pd ${t.paid?'ok':''}" onclick="event.stopPropagation();togglePaid(${t.id})">${t.paid?'✓ Pagado':'Pendiente'}</span>`:'';
+ return `<div class="row" role="button" tabindex="0" onclick="openSheet('${t.type}',${t.id})"><span class="ico" style="background:color-mix(in srgb,${c} 18%,transparent)">${icon(t.type,t.cat)}</span><span class="t"><b>${esc(t.cat)}</b><small>${fd(t.date)} · ${esc(T[t.type].s)}${t.bank?' · '+esc(t.bank):''}${t.mode?' · '+esc(t.mode):''}${t.note?' · '+esc(t.note):''}</small></span>${pd}<span class="amt" style="color:${c}">${sg}${eur(Math.abs(t.amount))}</span></div>`;
+}
+function movAcc(l){
+ const ks=typesOf('exp'),items=l.filter(t=>ks.includes(t.type)).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),n=items.length;
+ return `<details class="acc" ${(V.op||{}).movs?'open':''} ontoggle="(V.op=V.op||{}).movs=this.open"><summary><i class="dot" style="background:var(--brand)"></i>Movimientos<b><small style="color:var(--mute)">${n} ${n===1?'movimiento':'movimientos'}</small></b></summary><div class="card">${n?items.map(movRow).join(''):'<div class="empty"><big>🌱</big>Aún no hay gastos este mes.</div>'}</div></details>`;
+}
 function gastos(l){
  const ks=typesOf('exp'),tot=sumG(l,'exp'),it=ks.map(k=>({k,v:Math.max(0,sum(l,k)),c:T[k].c}));
- return `<div class="card"><h2>Peso de cada tipo de gasto</h2>${tot>0?`<div class="donutwrap">${donut(it,tot,'gasto total')}<div class="cl">${it.map(i=>`<div><i class="dot" style="background:${i.c}"></i><span class="n">${esc(T[i.k].n.replace(/^Gastos\s+/i,''))}</span><em>${eur(i.v)}</em><small style="color:var(--mute);width:34px;text-align:right">${pc(i.v,tot)}</small></div>`).join('')}</div></div>`:'<div class="empty"><big>🌱</big>Aún no hay gastos este mes.</div>'}</div>${ks.map(k=>acc(l,k,tot)).join('')}`;
+ return `<div class="card"><h2>Peso de cada tipo de gasto</h2>${tot>0?`<div class="donutwrap">${donut(it,tot,'gasto total')}<div class="cl">${it.map(i=>`<div><i class="dot" style="background:${i.c}"></i><span class="n">${esc(T[i.k].n.replace(/^Gastos\s+/i,''))}</span><em>${eur(i.v)}</em><small style="color:var(--mute);width:34px;text-align:right">${pc(i.v,tot)}</small></div>`).join('')}</div></div>`:'<div class="empty"><big>🌱</big>Aún no hay gastos este mes.</div>'}</div>${ks.map(k=>acc(l,k,tot)).join('')}${movAcc(l)}`;
 }
 const recPlan=(k,m)=>{let f=false,t=0;(S.rec||[]).forEach(r=>{if(r.type+':'+r.cat===k){f=true;if(!(r.skip||[]).includes(m))t+=r.amount*r.times}});return f?Math.round(t*100)/100:undefined};
 const planOf=(k,m)=>{m=m||key();const o=S.budMo&&S.budMo[m];if(o&&o[k]!=null)return o[k];const b=(S.bud||{})[k];return b!=null?b:recPlan(k,m)};
