@@ -186,6 +186,16 @@ function fixup(){
  S.rec=Array.isArray(S.rec)?S.rec:[];
  S.rec.forEach(r=>{if(!T[r.type])r.type='fixed';if(r.bank==='Efectivo'){r.bank='';if(!r.mode)r.mode='Efectivo'}if(r.mode==='Efectivo')r.bank=''});
  CATS.invest=CATS.invest.map(c=>c[0]==='ETF 1'?['MSCI',c[1]]:c[0]==='ETF 2'?['Vanguard',c[1]]:c);
+ if(S.budV!==2){
+  const pk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),nk=pk(now),ms=new Set([nk]);
+  (S.tx||[]).forEach(t=>{const m=(t.date||'').slice(0,7);if(m&&m<=nk)ms.add(m)});
+  Object.keys(S.budMo||{}).forEach(m=>ms.add(m));
+  const ks=new Set(Object.keys(S.bud||{}));(S.rec||[]).forEach(r=>ks.add(r.type+':'+r.cat));
+  const rp=(k,m)=>{let f=false,t=0;(S.rec||[]).forEach(r=>{if(r.type+':'+r.cat===k){f=true;if(!(r.skip||[]).includes(m))t+=r.amount*r.times}});return f?Math.round(t*100)/100:undefined};
+  S.budMo=S.budMo||{};
+  ms.forEach(m=>{const o=S.budMo[m]=S.budMo[m]||{};ks.forEach(k=>{if(o[k]==null){const b=(S.bud||{})[k],v=b!=null?b:rp(k,m);if(v!=null)o[k]=v}});if(!Object.keys(o).length)delete S.budMo[m]});
+  S.budV=2;
+ }
  syncLists();
 }
 try{const r=localStorage.getItem('mimes_v1');if(r){S=JSON.parse(r);if(S.cats)CATS=S.cats}}catch(e){}
@@ -465,21 +475,18 @@ function gastos(l){
  return `<div class="card"><h2>Peso de cada tipo de gasto</h2>${tot>0?`<div class="donutwrap">${donut(it,tot,'gasto total')}<div class="cl">${it.map(i=>`<div><i class="dot" style="background:${i.c}"></i><span class="n">${esc(T[i.k].n.replace(/^Gastos\s+/i,''))}</span><em>${eur(i.v)}</em><small style="color:var(--mute);width:34px;text-align:right">${pc(i.v,tot)}</small></div>`).join('')}</div></div>`:'<div class="empty"><big>🌱</big>Aún no hay gastos este mes.</div>'}</div>${ks.map(k=>acc(l,k,tot)).join('')}${movAcc(l)}`;
 }
 const recPlan=(k,m)=>{let f=false,t=0;(S.rec||[]).forEach(r=>{if(r.type+':'+r.cat===k){f=true;if(!(r.skip||[]).includes(m))t+=r.amount*r.times}});return f?Math.round(t*100)/100:undefined};
-const planOf=(k,m)=>{m=m||key();const o=S.budMo&&S.budMo[m];if(o&&o[k]!=null)return o[k];const b=(S.bud||{})[k];return b!=null?b:recPlan(k,m)};
+const planOf=(k,m)=>{m=m||key();const o=S.budMo&&S.budMo[m];return o&&o[k]!=null?o[k]:recPlan(k,m)};
 const incPlan=m=>{const v=planOf('income:Ingresos',m);return v!=null?v:CATS.income.reduce((a,c)=>a+(planOf('income:'+c[0],m)||0),0)};
-function putPlan(k,x){
- if(V.planMonth){const m=key();S.budMo=S.budMo||{};const o=S.budMo[m]=S.budMo[m]||{};if(x==null)delete o[k];else o[k]=x;if(!Object.keys(o).length)delete S.budMo[m]}
- else{S.bud=S.bud||{};if(x==null)delete S.bud[k];else S.bud[k]=x;const o=S.budMo&&S.budMo[key()];if(o){delete o[k];if(!Object.keys(o).length)delete S.budMo[key()]}}
-}
+function putPlan(k,x){const m=key();S.budMo=S.budMo||{};const o=S.budMo[m]=S.budMo[m]||{};if(x==null)delete o[k];else o[k]=x}
 function setBud(k,v){const s=String(v).trim(),x=pv(s);putPlan(k,s===''||isNaN(x)||x<0?null:x);save();render()}
 function budRow(l,ty,c){
  const n=c[0],k=ty+':'+n,lim=ty==='income'?incPlan():planOf(k),o=S.budMo&&S.budMo[key()],adj=o&&o[k]!=null,good=ty==='income'||ty==='saving',
-  fromRec=!adj&&!(S.bud&&S.bud[k]!=null)&&recPlan(k,key())!==undefined,
+  fromRec=!adj&&recPlan(k,key())!==undefined,
   sp=ty==='saving'?ah(l):ty==='income'?sum(l,'income'):l.filter(t=>t.type===ty&&t.cat===n).reduce((a,t)=>a+t.amount,0),p=lim?sp/lim:0,
   over=!good&&lim>0&&Math.round(sp*100)>Math.round(lim*100),
   col=ty==='saving'?'var(--sav)':good?(p>=1?'var(--inc)':'var(--brand)'):over?'var(--exp)':'var(--inc)',
   vb=ty==='income'?'recibido':ty==='saving'?'ahorrado':'gastado',
-  tag=adj?' <small style="color:var(--brand)">· ajustado este mes</small>':fromRec?' <small style="color:var(--mute)">· de su recurrencia</small>':'';
+  tag=fromRec?' <small style="color:var(--mute)">· de su recurrencia</small>':'';
  return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="f2"><span>${c[1]} ${esc(n)}${tag}</span><input class="bi" style="width:100px" inputmode="decimal" placeholder="Previsto \u20ac" value="${f2(lim)}" data-k="${esc(k)}" onchange="setBud(this.dataset.k,this.value)" aria-label="Previsi\u00f3n mensual de ${esc(n)}"></div>${lim?`<div class="pbar" role="progressbar" aria-valuenow="${Math.round(p*100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0,Math.min(100,p*100))}%;background:${col}"></i></div><div class="leg" style="margin-top:4px"><span style="color:${col}">${eur(sp)} ${vb} de ${eur(lim)} \u00b7 ${Math.round(p*100)}%${over?' \u00b7 te has pasado '+eur(sp-lim):!good&&p>=1?' \u00b7 en el tope':!good&&p>=.8?' \u00b7 cerca del tope':''}</span>${good?'':leftOf(lim,sp)}</div>`:`<div class="leg" style="margin-top:2px"><span>${vb[0].toUpperCase()+vb.slice(1)}: ${eur(sp)} \u00b7 sin previsi\u00f3n</span></div>`}</div>`;
 }
 const planSum=t=>t==='saving'?(planOf('saving:Ahorro')||0):(CATS[t]||[]).reduce((a,c)=>a+(planOf(t+':'+c[0])||0),0);
@@ -505,6 +512,29 @@ function riskCard(l){
  const row=x=>{const over=Math.round(x.sp*100)>Math.round(x.lim*100),col=over?'var(--exp)':'var(--inc)';return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="f2"><span>${x.e} ${esc(x.n)}</span><b style="color:${col}">${Math.round(x.pr*100)}%</b></div><div class="pbar"><i style="width:${Math.min(100,x.pr*100)}%;background:${col}"></i></div><div class="leg" style="margin-top:4px"><span style="color:${col}">${eur(x.sp)} de ${eur(x.lim)}${over?' · +'+eur(x.sp-x.lim):''}</span>${leftOf(x.lim,x.sp)}</div></div>`};
  return `<div class="card"><h2>Presupuestos en riesgo</h2>${it.length?it.slice(0,8).map(row).join(''):'<div class="empty">✅ Ningún concepto cerca de su tope.</div>'}<button class="cp" style="margin-top:10px" onclick="go('bud')">Ver presupuestos</button></div>`;
 }
+const pkey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const mname=k=>MN[+k.slice(5)-1].toLowerCase();
+function planBanner(){
+ const m=key();if(S.budMo&&S.budMo[m])return'';
+ const past=m<pkey(now),src=Object.keys(S.budMo||{}).filter(x=>x<m).sort().pop();
+ const body=past?'Este mes no tiene un presupuesto guardado.':'Cada mes guarda su propio presupuesto. Rellena los importes previstos'+(src?' o copia el de otro mes.':'.');
+ return `<div class="note" style="background:color-mix(in srgb,var(--brand) 12%,transparent);border:2px solid var(--brand)" role="status"><b>${esc(MN[V.m])} aún no tiene presupuesto</b><div style="margin-top:6px">${body}</div>${!past&&src?`<button class="cp" style="margin-top:10px" onclick="copyPlan('${src}')">Copiar presupuesto de ${mname(src)}</button>`:''}</div>`;
+}
+function copyPlan(src){
+ const from=S.budMo&&S.budMo[src];if(!from)return;
+ const m=key();S.budMo=S.budMo||{};const o=S.budMo[m]=S.budMo[m]||{};
+ Object.keys(from).forEach(k=>{if(o[k]!=null)return;const r=recPlan(k,src);if(r!==undefined&&Math.abs(r-from[k])<.005)return;o[k]=from[k]});
+ save();render();
+}
+function precCard(l){
+ const m=key();if(m>=pkey(now)||!(S.budMo&&S.budMo[m]))return'';
+ const ks=typesOf('exp'),plan=ks.reduce((a,k)=>a+planSum(k),0),real=sumG(l,'exp');if(!(plan>0))return'';
+ let n=0,ok=0;
+ ks.forEach(k=>(CATS[k]||[]).forEach(c=>{const lim=planOf(k+':'+c[0]);if(!(lim>0))return;n++;const sp=l.filter(t=>t.type===k&&t.cat===c[0]).reduce((a,t)=>a+t.amount,0);if(Math.round(sp*100)<=Math.round(lim*100))ok++}));
+ const d=Math.round((real-plan)*100)/100,pct=Math.round(Math.abs(d)/plan*100),col=d>0?'var(--exp)':'var(--inc)';
+ const msg=d>0?`Gastaste ${eur(d)} más de lo previsto (+${pct}%)`:d<0?`Gastaste ${eur(-d)} menos de lo previsto (−${pct}%)`:'Clavaste el total previsto';
+ return `<div class="card"><h2>Cómo de preciso fuiste</h2><div class="f2"><span>Gastos previstos</span><b>${eur(plan)}</b></div><div class="f2"><span>Gastos reales</span><b>${eur(real)}</b></div><div style="margin-top:8px;font-weight:700;color:${col}">${msg}</div>${n?`<small style="color:var(--mute);font-weight:600">${ok} de ${n} ${n===1?'concepto':'conceptos'} dentro de su tope</small>`:''}</div>`;
+}
 function budView(l){
  const blk=(id,title,color,plan,real,rows)=>`<details class="acc" ${(V.op||{})['pb'+id]?'open':''} ontoggle="(V.op=V.op||{})['pb${id}']=this.open"><summary><i class="dot" style="background:var(${color})"></i>${esc(title)}<b>${eur(plan)} <small style="color:var(--mute)">real ${eur(real)}</small></b></summary><div class="card">${rows}</div></details>`,
   rows=t=>(CATS[t]||[]).map(c=>budRow(l,t,c)).join('')+`<button class="cp" style="margin-top:10px" onclick="openConFor('${t}')">＋ Gestionar conceptos de ${esc(T[t].n.toLowerCase())}</button>`;
@@ -513,7 +543,7 @@ function budView(l){
  const invPlan=invKs.reduce((a,k)=>a+planSum(k),0)+planSum('saving');
  const invReal=invKs.reduce((a,k)=>a+sum(l,k),0)+ah(l);
  const invRows=invKs.map(k=>rows(k)).join('')+budRow(l,'saving',[SAV_META.n,'🐷']);
- return planTop(l)+`<div class="card"><h2>Ingresos previstos</h2>${budRow(l,'income',[T.income.n,'💵'])}<label class="f2" style="margin-top:8px"><span>Editar solo ${MN[V.m].toLowerCase()}</span><input type="checkbox" ${V.planMonth?'checked':''} onchange="V.planMonth=this.checked;render()" style="width:22px;height:22px"></label><small style="color:var(--mute);font-weight:600">Sin marcar, los importes valen para todos los meses; marcado, solo para este (p. ej. una paga extra). Los conceptos con recurrencia se rellenan solos.</small></div>`
+ return planBanner()+planTop(l)+precCard(l)+`<div class="card"><h2>Ingresos previstos</h2>${budRow(l,'income',[T.income.n,'💵'])}<small style="color:var(--mute);font-weight:600;display:block;margin-top:8px">Cada mes guarda su propio presupuesto: lo que cambies aquí no afecta a otros meses. Los conceptos con recurrencia se rellenan solos.</small></div>`
   +expBlks
   +blk('inv','Inversiones y '+SAV_META.n.toLowerCase(),'--inv',invPlan,invReal,invRows);
 }
