@@ -295,7 +295,7 @@ function drawSheet(){
  <div class="chips">${CATS[M.type].map((x,i)=>M.manage?`<button class="chip" onclick="rmCat(${i})">${x[1]} ${esc(x[0])} ✕</button>`:`<button class="chip ${M.cat===x[0]?'on':''}" onclick="pickCat(${i})">${x[1]} ${esc(x[0])}</button>`).join('')}<button class="chip new" onclick="grab();M.adding=!M.adding;M.manage=false;drawSheet()">＋ Nueva</button><button class="chip new" onclick="grab();M.manage=!M.manage;M.adding=false;drawSheet()">${M.manage?'Listo':'✎ Editar'}</button></div>
  ${M.adding?`<div class="f"><input id="cn" placeholder="Nuevo concepto" maxlength="24"><input id="ce" placeholder="🙂" maxlength="4" style="flex:none;width:64px;text-align:center"><button class="chip on" style="margin-bottom:12px" onclick="addCat()">Añadir</button></div>`:''}
  ${T[M.type].g==='exp'?`<div class="lbl">Modo de pago</div><div class="chips">${MODES.map((b,i)=>`<button class="chip ${M.mode===b?'on':''}" data-v="${esc(b)}" onclick="setM('mode',this.dataset.v)"><i class="dot" style="background:${mcol(b,i)}"></i> ${esc(b)}</button>`).join('')}</div>`:''}
- ${T[M.type].g==='exp'&&M.mode&&M.mode.toLowerCase()==='efectivo'?`<div class="lbl">Banco</div><small style="display:block;color:var(--mute);font-weight:700;margin:4px 0 12px">💵 Pago en efectivo (sin cargo a ningún banco)</small>`:`<div class="lbl">Banco <small style="font-weight:600;color:var(--mute)">(toca de nuevo para dejar sin banco)</small></div><div class="chips">${BANKS.map((b,i)=>`<button class="chip ${M.bank===b?'on':''}" data-v="${esc(b)}" onclick="setM('bank',this.dataset.v)"><i class="dot" style="background:${bcol(b,i)}"></i> ${esc(b)}</button>`).join('')}</div>`}
+ ${T[M.type].g==='exp'&&M.mode&&M.mode.toLowerCase()==='efectivo'?`<div class="lbl">Banco</div><small style="display:block;color:var(--mute);font-weight:700;margin:4px 0 12px">💵 Pago en efectivo (sin cargo a ningún banco)</small>`:`<div class="lbl">${T[M.type].g==='inc'?'Banco o efectivo':'Banco'} <small style="font-weight:600;color:var(--mute)">(toca de nuevo para dejar sin banco)</small></div><div class="chips">${BANKS.map((b,i)=>`<button class="chip ${M.bank===b?'on':''}" data-v="${esc(b)}" onclick="setM('bank',this.dataset.v)"><i class="dot" style="background:${bcol(b,i)}"></i> ${esc(b)}</button>`).join('')}${T[M.type].g==='inc'?`<button class="chip ${String(M.mode||'').toLowerCase()==='efectivo'?'on':''}" onclick="setM('mode','${String(M.mode||'').toLowerCase()==='efectivo'?'':'Efectivo'}')">💵 Efectivo</button>`:''}</div>`}
  ${T[M.type].g==='exp'?`<div class="chips">${['fixed','debt'].includes(M.type)?`<button class="chip ${M.paid?'on':''}" onclick="setM('paid',${!M.paid})">${M.paid?'✓ Pagado':'Pendiente de pago'}</button>`:''}<button class="chip ${M.refund?'on':''}" onclick="setM('refund',${!M.refund})">↩ Es un reembolso</button></div>`:''}
  <div class="f"><input id="dt" type="date" value="${M.date}" oninput="moHint()" onchange="moHint()"><input id="nt" placeholder="Nota (opcional)" maxlength="60" value="${esc(M.note)}"></div>
  ${moField()}
@@ -303,9 +303,18 @@ function drawSheet(){
  ${M.id?'<button class="del" onclick="delTx()">Eliminar movimiento</button>':''}${M.id&&S.tx.find(x=>x.id===M.id&&x.rid)?'<button class="del" style="color:var(--mute)" onclick="skipTx()">Omitir recurrencia este mes</button>':''}</div>`;if(M.adding)$('#cn').focus();
 }
 function addCat(){grab();const n=$('#cn').value.trim();if(!n){$('#cn').focus();return}const e=$('#ce').value.trim()||'🏷️';if(!CATS[M.type].some(x=>x[0].toLowerCase()===n.toLowerCase()))CATS[M.type].push([n,e]);M.cat=n;M.adding=false;save();drawSheet()}
-function org(tr){return `<div class="seg" style="margin-top:8px"><button class="${tr?'':'on'}" ${tr?'':'style="background:var(--inc)"'} onclick="setType('income')">De fuera</button><button class="${tr?'on':''}" ${tr?'style="background:var(--brand)"':''} onclick="setType('transfer')">Entre mis bancos</button></div>`}
+function org(tr){return `<div class="seg" style="margin-top:8px"><button class="${tr?'':'on'}" ${tr?'':'style="background:var(--inc)"'} onclick="setType('income')">De fuera</button><button class="${tr?'on':''}" ${tr?'style="background:var(--brand)"':''} onclick="setType('transfer')">Entre mis cuentas</button></div>`}
 
 /* ===== Saldos de cuentas (opcional) ===== */
+const CASH='Efectivo';
+const isCash=t=>t.type!=='transfer'&&String(t.mode||'').toLowerCase()==='efectivo';
+const accList=()=>[...BANKS,CASH];
+const acol=(b,i)=>b===CASH?'#8C8472':bcol(b,i);
+function cashFlow(l){
+ const out=outTypes(),tr=l.filter(t=>t.type==='transfer'),ad=(a,t)=>a+t.amount;
+ return [l.filter(t=>isCash(t)&&T[t.type]&&T[t.type].g==='inc').reduce(ad,0)+tr.filter(t=>t.bank2===CASH).reduce(ad,0),
+         l.filter(t=>isCash(t)&&out.includes(t.type)).reduce(ad,0)+tr.filter(t=>t.bank===CASH).reduce(ad,0)];
+}
 const pad2=n=>String(n).padStart(2,'0');
 const isoD=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const r2=v=>Math.round(v*100)/100;
@@ -313,7 +322,8 @@ const parseNum=v=>{const n=parseFloat(String(v==null?'':v).replace(/\s/g,'').rep
 const idMs=t=>{const n=+t.id;return n>1e14?Math.floor(n/100):n};
 function accFx(t,b){
  if(t.type==='transfer')return t.bank2===b?t.amount:t.bank===b?-t.amount:0;
- const g=T[t.type]&&T[t.type].g;if(!g||t.bank!==b)return 0;
+ const g=T[t.type]&&T[t.type].g;if(!g)return 0;
+ if(b===CASH){if(!isCash(t))return 0}else if(t.bank!==b)return 0;
  return g==='inc'?t.amount:-t.amount;
 }
 const accPend=t=>['fixed','debt'].includes(t.type)&&!t.paid;
@@ -335,33 +345,33 @@ function accRow(t,f){
  return `<div class="row" role="button" tabindex="0" onclick="openSheet('${t.type}',${t.id})" ${pend||fut?'style="opacity:.78"':''}><span class="ico" style="background:color-mix(in srgb,${c} 18%,transparent)">${tr?'🔁':icon(t.type,t.cat)}</span><span class="t"><b>${tr?esc(t.bank)+' → '+esc(t.bank2):esc(t.cat)}</b><small>${fd(t.date)}${t.note?' · '+esc(t.note):''}</small></span>${tag}<span class="amt" style="color:${f>0?'var(--inc)':'var(--exp)'}">${f>0?'+':'−'}${eur(Math.abs(f))}</span></div>`;
 }
 function cuentasView(){
- const cf=BANKS.map(b=>accCalc(b)).filter(Boolean),tot=r2(cf.reduce((a,c)=>a+c.bal,0)),prev=r2(cf.reduce((a,c)=>a+c.prev,0)),np=cf.reduce((a,c)=>a+c.np,0);
+ const cf=accList().map(b=>accCalc(b)).filter(Boolean),tot=r2(cf.reduce((a,c)=>a+c.bal,0)),prev=r2(cf.reduce((a,c)=>a+c.prev,0)),np=cf.reduce((a,c)=>a+c.np,0);
  const head=`<div class="card"><h2>Saldo total</h2><div style="font-family:var(--serif);font-size:40px;letter-spacing:-.02em;${tot<0?'color:var(--exp)':''}">${eur(tot)}</div>${np?`<small style="display:block;color:var(--mute);font-weight:600;margin-top:6px">Previsto: ${eur(prev)} · ${np} ${np===1?'movimiento pendiente de pago o con fecha futura':'movimientos pendientes de pago o con fecha futura'}</small>`:''}<small style="display:block;color:var(--mute);font-weight:600;margin-top:6px">${cf.length?`Suma de ${cf.length} ${cf.length===1?'cuenta':'cuentas'} con saldo inicial.`:'Define el saldo de cada banco para empezar.'}</small></div>`;
- const accs=BANKS.map((b,i)=>{
-  const c=accCalc(b),dot=`<i class="dot" style="background:${bcol(b,i)}"></i>`;
+ const accs=accList().map((b,i)=>{
+  const c=accCalc(b),dot=`<i class="dot" style="background:${acol(b,i)}"></i>`;
   if(!c)return `<div class="card"><div class="f2"><span style="font-weight:600">${dot} ${esc(b)}</span><button class="chip on" onclick="openAcc(${i})">Definir saldo inicial</button></div></div>`;
   const rows=c.list.slice(0,15).map(([t,f])=>accRow(t,f)).join('');
   return `<details class="acc" ${(V.op||{})['acc'+i]?'open':''} ontoggle="(V.op=V.op||{})['acc${i}']=this.open"><summary>${dot}${esc(b)}<b style="${c.bal<0?'color:var(--exp)':''}">${eur(c.bal)}</b></summary><div class="card"><div class="f2"><span style="color:var(--mute);font-weight:600">Saldo inicial ${eur(c.a.amt)} · desde ${fd(c.a.date)}</span><button class="chip" onclick="openAcc(${i})">⚙ Ajustar o comprobar</button></div>${c.np?`<small style="display:block;color:var(--mute);font-weight:600;margin:6px 0">Previsto: ${eur(c.prev)} (incluye ${c.np} ${c.np===1?'movimiento pendiente o futuro':'movimientos pendientes o futuros'})</small>`:''}<h2 style="margin-top:14px">Movimientos de esta cuenta</h2>${rows||'<div class="empty">Aún no hay movimientos desde el saldo inicial.</div>'}${c.list.length>15?`<small style="display:block;color:var(--mute);font-weight:600;margin-top:8px">Y ${c.list.length-15} movimientos anteriores.</small>`:''}</div></details>`;
  }).join('');
- const note=`<div class="card"><h2>Cómo se calcula</h2><small style="display:block;color:var(--mute);font-weight:600;line-height:1.5">Saldo inicial + ingresos − gastos − inversión y ahorro ± traspasos entre tus bancos, según la <b>fecha real</b> de cada movimiento (no el mes al que lo imputes). No cuentan los pagos en efectivo, los gastos fijos y deudas que sigan «Pendientes», ni los movimientos con fecha futura. Para que cuadre con el banco, anota también los traspasos entre cuentas.</small></div>`;
+ const note=`<div class="card"><h2>Cómo se calcula</h2><small style="display:block;color:var(--mute);font-weight:600;line-height:1.5">Saldo inicial + ingresos − gastos − inversión y ahorro ± traspasos entre tus bancos, según la <b>fecha real</b> de cada movimiento (no el mes al que lo imputes). El efectivo se lleva como una cuenta más: sus cobros y pagos solo le afectan a ella, e ingresar o sacar efectivo se anota como un traspaso. No cuentan los gastos fijos y deudas que sigan «Pendientes» ni los movimientos con fecha futura. Para que cuadre, anota también todos los traspasos entre cuentas.</small></div>`;
  return head+accs+note;
 }
 let AC=null;
-function openAcc(i){const b=BANKS[i],a=S.acc.a[b];AC={i,diff:0,amt:a?String(a.amt).replace('.',','):'',date:a?a.date:isoD(new Date())};drawAcc()}
+function openAcc(i){const b=accList()[i],a=S.acc.a[b];AC={i,diff:0,amt:a?String(a.amt).replace('.',','):'',date:a?a.date:isoD(new Date())};drawAcc()}
 function drawAcc(){
- const b=BANKS[AC.i],c=S.acc.a[b]?accCalc(b):null;
+ const b=accList()[AC.i],c=S.acc.a[b]?accCalc(b):null;
  $('#sheet').innerHTML=`<div class="ov" onclick="closeSheet()"></div><div class="sh" role="dialog" aria-label="Saldo de ${esc(b)}"><h2 style="margin:0 0 4px;font-size:18px">${esc(b)}</h2>
- <div class="lbl">${c?'Saldo inicial':'Saldo que hay ahora en el banco'}</div>
+ <div class="lbl">${c?'Saldo inicial':(b===CASH?'Efectivo que tienes ahora':'Saldo que hay ahora en el banco')}</div>
  <input id="ac-amt" class="amtin" type="text" inputmode="decimal" placeholder="0,00 €" value="${esc(AC.amt)}" style="color:var(--brand)" ${c?'':'autofocus'}>
  <div class="lbl">A fecha</div><div class="f"><input id="ac-dt" type="date" value="${AC.date}"></div>
  <small style="display:block;color:var(--mute);font-weight:600;margin:-4px 0 12px;line-height:1.4">Si dejas la fecha de hoy, es el saldo de ahora mismo: solo cuentan los movimientos que anotes a partir de ahora. Con otra fecha, es el saldo a primera hora de ese día y cuentan todos los movimientos desde ese día.</small>
- ${c?`<div class="lbl">Comprobar con el banco</div><div class="f"><input id="ac-real" type="text" inputmode="decimal" placeholder="Saldo real hoy en el banco" oninput="accCheck()"></div><div id="ac-diff" style="margin-bottom:12px"></div>`:''}
+ ${c?`<div class="lbl">${b===CASH?'Comprobar con tu cartera':'Comprobar con el banco'}</div><div class="f"><input id="ac-real" type="text" inputmode="decimal" placeholder="${b===CASH?'Efectivo real que tienes hoy':'Saldo real hoy en el banco'}" oninput="accCheck()"></div><div id="ac-diff" style="margin-bottom:12px"></div>`:''}
  <button class="save" onclick="saveAcc()">Guardar</button>
  ${c?'<button class="del" onclick="delAcc()">Dejar de seguir esta cuenta</button>':''}
  <button class="del" style="color:var(--mute)" onclick="closeSheet()">Cerrar</button></div>`;
 }
 function saveAcc(){
- const a=parseNum($('#ac-amt').value),d=$('#ac-dt').value,b=BANKS[AC.i];
+ const a=parseNum($('#ac-amt').value),d=$('#ac-dt').value,b=accList()[AC.i];
  if(a==null){$('#ac-amt').focus();return}
  const today=isoD(new Date()),dt=d||today,old=S.acc.a[b];
  const ts=old&&old.date===dt?old.ts||0:(dt===today?Date.now():0);
@@ -369,13 +379,13 @@ function saveAcc(){
  save();closeSheet();render();
 }
 function accCheck(){
- const r=parseNum($('#ac-real').value),o=$('#ac-diff'),c=accCalc(BANKS[AC.i]);
+ const r=parseNum($('#ac-real').value),o=$('#ac-diff'),c=accCalc(accList()[AC.i]);
  if(r==null||!c){o.innerHTML='';AC.diff=0;return}
  const d=r2(r-c.bal);AC.diff=d;
  o.innerHTML=Math.abs(d)<.005?'<b style="color:var(--inc)">✓ Cuadra con el banco</b>':`<div style="font-weight:700;color:var(--exp)">Descuadre de ${eur(Math.abs(d))}</div><small style="display:block;color:var(--mute);font-weight:600;margin:4px 0 8px">${d>0?`En el banco hay ${eur(d)} más de lo que calcula la app: puede faltar un ingreso o sobrar un gasto.`:`En el banco hay ${eur(-d)} menos de lo que calcula la app: puede faltar un gasto o sobrar un ingreso.`}</small><button type="button" class="cp" onclick="adjAcc()">Ajustar el saldo inicial (${d>0?'+':'−'}${eur(Math.abs(d))})</button>`;
 }
-function adjAcc(){const a=S.acc.a[BANKS[AC.i]];if(!a||!AC.diff)return;a.amt=r2(a.amt+AC.diff);save();closeSheet();render()}
-function delAcc(){delete S.acc.a[BANKS[AC.i]];save();closeSheet();render()}
+function adjAcc(){const a=S.acc.a[accList()[AC.i]];if(!a||!AC.diff)return;a.amt=r2(a.amt+AC.diff);save();closeSheet();render()}
+function delAcc(){delete S.acc.a[accList()[AC.i]];save();closeSheet();render()}
 function toggleAcc(){
  S.acc.on=!S.acc.on;
  if(!S.acc.on&&V.tab==='cuentas')V.tab='resumen';
@@ -387,23 +397,23 @@ function accBody(){
  return `<small style="display:block;color:var(--mute);font-weight:600;line-height:1.5;margin-bottom:12px">Función opcional. Añade una pestaña <b>Cuentas</b> que muestra cuánto debería haber ahora mismo en cada banco: partes del saldo que tú indiques y la app suma o resta cada ingreso, gasto y traspaso que anotes. Para que cuadre, hay que anotarlo todo.</small><button class="chip ${on?'on':''}" style="width:100%;padding:14px" onclick="toggleAcc()">${on?'✓ Activado · toca para desactivar':'Activar saldos de cuentas'}</button>${on?`<small style="display:block;color:var(--mute);font-weight:600;line-height:1.5;margin-top:12px">Al desactivarlo se oculta la pestaña, pero se guardan los saldos iniciales que hayas definido.</small>`:''}`;
 }
 function trRow(t){return `<div class="row" role="button" tabindex="0" onclick="openSheet('transfer',${t.id})"><span class="ico" style="background:var(--bg)">🔁</span><span class="t"><b>${esc(t.bank)} → ${esc(t.bank2)}</b><small>${fd(t.date)}${t.note?' · '+esc(t.note):''}</small></span><span class="amt">${eur(t.amount)}</span></div>`}
-function trCard(l){return `<div class="card"><h2>Entre mis bancos</h2>${l.filter(t=>t.type==='transfer').map(trRow).join('')||'<div class="empty">Sin traspasos este mes.</div>'}<small style="color:var(--mute);font-weight:600">No cuentan como ingreso: solo mueven dinero entre tus cuentas.</small><button class="cp" style="margin-top:10px" onclick="openSheet('transfer')">＋ Añadir traspaso</button></div>`}
+function trCard(l){return `<div class="card"><h2>Entre mis cuentas</h2>${l.filter(t=>t.type==='transfer').map(trRow).join('')||'<div class="empty">Sin traspasos este mes.</div>'}<small style="color:var(--mute);font-weight:600">No cuentan como ingreso: solo mueven dinero entre tus cuentas.</small><button class="cp" style="margin-top:10px" onclick="openSheet('transfer')">＋ Añadir traspaso</button></div>`}
 function bankCard(l){
  const n=v=>new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
  const out=outTypes(),tr=l.filter(t=>t.type==='transfer'),add=(a,t)=>a+t.amount;
  const rows=BANKS.map(b=>[b,l.filter(t=>T[t.type]&&T[t.type].g==='inc'&&t.bank===b).reduce(add,0)+tr.filter(t=>t.bank2===b).reduce(add,0),l.filter(t=>out.includes(t.type)&&t.bank===b).reduce(add,0)+tr.filter(t=>t.bank===b).reduce(add,0)]);
- const r=(b,en,sa,cl)=>`<div class="bk ${cl||''}"><span>${BANKS.includes(b)?`<i class="dot" style="background:${bcol(b,BANKS.indexOf(b))}"></i> `:''}${b}</span><span style="color:var(--inc)">${n(en)}</span><span style="color:var(--exp)">${n(sa)}</span><span${en-sa<0?' style="color:var(--exp)"':''}>${n(en-sa)}</span></div>`;
- return `<div class="card"><h2>Bancos del mes (€)</h2><div class="bk h"><span>Banco</span><span>Entra</span><span>Sale</span><span>Diferencia</span></div>${rows.map(x=>r(x[0],x[1],x[2])).join('')}${r('Total',sum(l,'income'),out.reduce((a,k)=>a+sum(l,k),0),'t')}<div class="leg"><span>Entra y sale de cada banco incluye los traspasos entre ellos.</span></div>${tr.map(t=>`<div class="row" role="button" tabindex="0" onclick="openSheet('transfer',${t.id})"><span class="ico" style="background:var(--bg)">🔁</span><span class="t"><b>${esc(t.bank)} → ${esc(t.bank2)}</b><small>${fd(t.date)}${t.note?' · '+esc(t.note):''}</small></span><span class="amt">${eur(t.amount)}</span></div>`).join('')}<button class="cp" style="margin-top:10px" onclick="openSheet('transfer')">＋ Añadir traspaso entre bancos</button></div>`;
+ const r=(b,en,sa,cl)=>`<div class="bk ${cl||''}"><span>${BANKS.includes(b)?`<i class="dot" style="background:${bcol(b,BANKS.indexOf(b))}"></i> `:b===CASH?'💵 ':''}${b}</span><span style="color:var(--inc)">${n(en)}</span><span style="color:var(--exp)">${n(sa)}</span><span${en-sa<0?' style="color:var(--exp)"':''}>${n(en-sa)}</span></div>`;
+ return `<div class="card"><h2>Bancos y efectivo del mes (€)</h2><div class="bk h"><span>Cuenta</span><span>Entra</span><span>Sale</span><span>Diferencia</span></div>${[...rows,[CASH,...cashFlow(l)]].map(x=>r(x[0],x[1],x[2])).join('')}${r('Total',sum(l,'income'),out.reduce((a,k)=>a+sum(l,k),0),'t')}<div class="leg"><span>Entra y sale de cada cuenta incluye los traspasos entre ellas (también los de efectivo a banco y al revés).</span></div>${tr.map(t=>`<div class="row" role="button" tabindex="0" onclick="openSheet('transfer',${t.id})"><span class="ico" style="background:var(--bg)">🔁</span><span class="t"><b>${esc(t.bank)} → ${esc(t.bank2)}</b><small>${fd(t.date)}${t.note?' · '+esc(t.note):''}</small></span><span class="amt">${eur(t.amount)}</span></div>`).join('')}<button class="cp" style="margin-top:10px" onclick="openSheet('transfer')">＋ Añadir traspaso entre cuentas</button></div>`;
 }
 function drawTr(){
  const af=M.id||M.drawn?'':'autofocus';M.drawn=true;
- const ch=k=>BANKS.map(b=>`<button class="chip ${M[k]===b?'on':''}" data-v="${esc(b)}" onclick="setM('${k}',this.dataset.v)">${esc(b)}</button>`).join('');
- $('#sheet').innerHTML=`<div class="ov" onclick="closeSheet()"></div><div class="sh" role="dialog" aria-label="Traspaso entre bancos"><div class="seg">${['income','fixed','semi','var','invest'].map(k=>`<button class="${k==='income'?'on':''}" ${k==='income'?'style="background:var(--brand)"':''} onclick="setType('${k}')">${T[k].s}</button>`).join('')}</div>${org(true)}<input id="amt" class="amtin" type="text" inputmode="decimal" enterkeyhint="done" onkeydown="amtKey(event,this)" placeholder="0,00 €" value="${esc(M.amount)}" style="color:var(--brand)" onblur="resolveAmt(this)" ${af}><button type="button" class="chip new" style="display:block;margin:0 auto 10px;font-size:12px;padding:5px 12px" onmousedown="event.preventDefault()" onclick="toggleKb('amt',this)">⌨️ Usar signos (= + - * /)</button><div class="lbl">Sale de</div><div class="chips">${ch('bank')}</div><div class="lbl">Entra en</div><div class="chips">${ch('bank2')}</div><div class="f"><input id="dt" type="date" value="${M.date}" oninput="moHint()" onchange="moHint()"><input id="nt" placeholder="Nota (opcional)" maxlength="60" value="${esc(M.note)}"></div>${moField()}<button class="save" style="background:var(--brand)" onclick="saveTr()">${M.id?'Guardar cambios':'Añadir traspaso'}</button>${M.id?'<button class="del" onclick="delTx()">Eliminar traspaso</button>':''}</div>`;
+ const ch=k=>[...BANKS,CASH].map(b=>`<button class="chip ${M[k]===b?'on':''}" data-v="${esc(b)}" onclick="setM('${k}',this.dataset.v)">${b===CASH?'💵 ':''}${esc(b)}</button>`).join('');
+ $('#sheet').innerHTML=`<div class="ov" onclick="closeSheet()"></div><div class="sh" role="dialog" aria-label="Traspaso entre cuentas"><div class="seg">${['income','fixed','semi','var','invest'].map(k=>`<button class="${k==='income'?'on':''}" ${k==='income'?'style="background:var(--brand)"':''} onclick="setType('${k}')">${T[k].s}</button>`).join('')}</div>${org(true)}<input id="amt" class="amtin" type="text" inputmode="decimal" enterkeyhint="done" onkeydown="amtKey(event,this)" placeholder="0,00 €" value="${esc(M.amount)}" style="color:var(--brand)" onblur="resolveAmt(this)" ${af}><button type="button" class="chip new" style="display:block;margin:0 auto 10px;font-size:12px;padding:5px 12px" onmousedown="event.preventDefault()" onclick="toggleKb('amt',this)">⌨️ Usar signos (= + - * /)</button><div class="lbl">Sale de</div><div class="chips">${ch('bank')}</div><div class="lbl">Entra en</div><div class="chips">${ch('bank2')}</div><div class="f"><input id="dt" type="date" value="${M.date}" oninput="moHint()" onchange="moHint()"><input id="nt" placeholder="Nota (opcional)" maxlength="60" value="${esc(M.note)}"></div>${moField()}<button class="save" style="background:var(--brand)" onclick="saveTr()">${M.id?'Guardar cambios':'Añadir traspaso'}</button>${M.id?'<button class="del" onclick="delTx()">Eliminar traspaso</button>':''}</div>`;
 }
 function saveTr(){
  grab();const a=parseFloat(String(M.amount).replace(',','.'));
  if(!(a>0)){$('#amt').focus();return}
- if(M.bank===M.bank2){$('#nt').placeholder='Elige dos bancos distintos';return}
+ if(!M.bank||!M.bank2||M.bank===M.bank2){$('#nt').placeholder='Elige dos cuentas distintas';return}
  const o={type:'transfer',cat:'Traspaso',amount:Math.round(a*100)/100,bank:M.bank,bank2:M.bank2,date:M.date||defDate(),note:M.note.trim()},mo=M.mo||o.date.slice(0,7);
  if(mo!==o.date.slice(0,7))o.mo=mo;
  if(M.id){const x=S.tx.find(x=>x.id===M.id);delete x.mo;Object.assign(x,o)}else S.tx.push({id:Date.now(),...o});
@@ -800,9 +810,9 @@ function prPdf(){
  tb=(h,r,k)=>`<table><tr>${h.map((x,i)=>`<th class="${i>=k?'r':''}">${x}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map((c,i)=>`<td class="${i>=k?'r':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
  let p=$('#prn');if(p)p.remove();
  p=document.createElement('div');p.id='prn';
- p.innerHTML=`<style>#prn{display:none}@media print{body>*:not(#prn){display:none!important}#prn{display:block;color:#000;background:#fff;font:12px/1.4 system-ui,sans-serif;padding:8px}#prn h1{font-size:20px;margin:0 0 4px}#prn h2{font-size:15px;margin:14px 0 2px}#prn table{width:100%;border-collapse:collapse;margin:6px 0}#prn th,#prn td{padding:4px 6px;border-bottom:1px solid #bbb;text-align:left}#prn .r{text-align:right}#prn tr{page-break-inside:avoid}}</style><h1>Mi mes · ${esc(exLbl())}</h1><div>Generado el ${new Date().toLocaleDateString('es-ES')}. Los traspasos entre bancos no cuentan como ingreso ni gasto.</div>`
+ p.innerHTML=`<style>#prn{display:none}@media print{body>*:not(#prn){display:none!important}#prn{display:block;color:#000;background:#fff;font:12px/1.4 system-ui,sans-serif;padding:8px}#prn h1{font-size:20px;margin:0 0 4px}#prn h2{font-size:15px;margin:14px 0 2px}#prn table{width:100%;border-collapse:collapse;margin:6px 0}#prn th,#prn td{padding:4px 6px;border-bottom:1px solid #bbb;text-align:left}#prn .r{text-align:right}#prn tr{page-break-inside:avoid}}</style><h1>Mi mes · ${esc(exLbl())}</h1><div>Generado el ${new Date().toLocaleDateString('es-ES')}. Los traspasos entre cuentas no cuentan como ingreso ni gasto.</div>`
   +tb(['Resumen','€'],[['Ingresos',eur(sumG(l,'inc'))],['Gastos',eur(sumG(l,'exp'))],['Inversiones',eur(sumG(l,'inv'))],[esc(SAV_META.n),eur(ah(l))]],1)
-  +(BANKS.length?'<h2>Bancos</h2>'+tb(['Banco','Entra','Sale','Diferencia'],bk.map(x=>[esc(x[0]),eur(x[1]),eur(x[2]),eur(x[1]-x[2])]),1):'')
+  +(BANKS.length?'<h2>Bancos y efectivo</h2>'+tb(['Cuenta','Entra','Sale','Diferencia'],[...bk,[CASH,...cashFlow(l)]].map(x=>[esc(x[0]),eur(x[1]),eur(x[2]),eur(x[1]-x[2])]),1):'')
   +'<h2>Movimientos</h2>'+tb(['Fecha','Tipo','Concepto','Banco','Importe'],l.map(t=>[t.date,esc(TN(t)),esc(t.type==='transfer'?(t.bank||'')+' → '+(t.bank2||''):t.cat+(t.note?' · '+t.note:'')),esc(t.type==='transfer'?'':t.bank||''),eur(t.amount)]),4);
  document.body.appendChild(p);
  addEventListener('afterprint',()=>p.remove(),{once:true});
@@ -859,7 +869,7 @@ function setBody(k){
  const add=(k,t)=>`<div class="f2" style="margin-top:8px"><input class="bi" style="text-align:left;flex:1" id="new-${k}" placeholder="${t}" maxlength="24"><button class="chip on" onclick="addItem('${k}')">＋ Añadir</button></div>`;
  return k==='banks'?list('banks',BANKS,'b')+add('banks','Nuevo banco'):k==='modes'?list('modes',MODES,'m')+add('modes','Nuevo método de pago'):`<button class="cp" style="margin-top:10px" onclick="openColors()">🎨 Colores de bloques y conceptos</button>`;
 }
-function setM(k,v){grab();if(k==='mode'){M.mode=v;if(String(v).toLowerCase()==='efectivo')M.bank='';else if(!M.bank)M.bank=BANKS[0]||''}else if(k==='bank'){M.bank=(M.bank===v)?'':v;if(M.bank&&M.mode&&M.mode.toLowerCase()==='efectivo')M.mode=MODES.find(m=>m.toLowerCase()!=='efectivo')||'Tarjeta'}else{M[k]=v}drawSheet()}
+function setM(k,v){grab();if(k==='mode'){M.mode=v;if(String(v).toLowerCase()==='efectivo')M.bank='';else if(!M.bank)M.bank=BANKS[0]||''}else if(k==='bank'){M.bank=(M.bank===v&&M.type!=='transfer')?'':v;if(M.bank&&M.mode&&M.mode.toLowerCase()==='efectivo')M.mode=MODES.find(m=>m.toLowerCase()!=='efectivo')||'Tarjeta'}else{M[k]=v}drawSheet()}
 function togglePaid(id){const t=S.tx.find(x=>x.id===id);t.paid=!t.paid;save();render()}
 function rmCat(i){CATS[M.type].splice(i,1);if(!CATS[M.type].length)CATS[M.type].push(['Otros','🏷️']);save();drawSheet()}
 function closeSheet(){$('#sheet').innerHTML='';M=null;SM=null}
@@ -867,7 +877,7 @@ function saveTx(){
  grab();
  const amount=pv(M.amount);
  if(!(amount>0)){$('#amt').focus();$('#amt').placeholder='Escribe un importe';return}
- const isExp=T[M.type].g==='exp',md=isExp?M.mode:'',bk=(isExp&&md.toLowerCase()==='efectivo')?'':M.bank;const o={type:M.type,cat:M.cat||CATS[M.type][0][0],amount:Math.round(amount*100)/100*(M.refund?-1:1),bank:bk,mode:md,paid:['fixed','debt'].includes(M.type)&&M.paid,date:M.date||defDate(),note:M.note.trim()},mo=M.mo||o.date.slice(0,7);
+ const isExp=T[M.type].g==='exp',md=isExp?M.mode:(T[M.type].g==='inc'&&String(M.mode||'').toLowerCase()==='efectivo'?'Efectivo':''),bk=md.toLowerCase()==='efectivo'?'':M.bank;const o={type:M.type,cat:M.cat||CATS[M.type][0][0],amount:Math.round(amount*100)/100*(M.refund?-1:1),bank:bk,mode:md,paid:['fixed','debt'].includes(M.type)&&M.paid,date:M.date||defDate(),note:M.note.trim()},mo=M.mo||o.date.slice(0,7);
  if(mo!==o.date.slice(0,7))o.mo=mo;
  if(M.id){const x=S.tx.find(x=>x.id===M.id);delete x.mo;Object.assign(x,o)}else{S.tx.push({id:Date.now(),...o})}
  V.y=+mo.slice(0,4);V.m=+mo.slice(5,7)-1;
