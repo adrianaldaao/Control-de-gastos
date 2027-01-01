@@ -207,7 +207,8 @@ function save(){S.cats=CATS;S.updatedAt=Date.now();try{localStorage.setItem('mim
 const key=()=>V.y+'-'+String(V.m+1).padStart(2,'0');
 const tm=t=>t.mo||(t.date||'').slice(0,7);
 const mtx=()=>S.tx.filter(t=>tm(t)===key()).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
-const sum=(l,ty)=>l.filter(t=>t.type===ty).reduce((a,t)=>a+t.amount,0);
+const sold=l=>l.filter(t=>t.sell).reduce((a,t)=>a+t.amount,0);
+const sum=(l,ty)=>l.filter(t=>t.type===ty&&!t.sell).reduce((a,t)=>a+t.amount,0);
 const fd=d=>new Date(d+'T12:00').toLocaleDateString('es-ES',{day:'numeric',month:'short'});
 const icon=(ty,c)=>{const list=CATS[ty]||[];const i=list.findIndex(x=>x[0]===c);return i<0?'🧾':list[i][1]};
 function move(d){V.m+=d;if(V.m<0){V.m=11;V.y--}if(V.m>11){V.m=0;V.y++}render()}
@@ -215,7 +216,7 @@ function go(t){V.tab=t;V.mode='month';render();scrollTo(0,0)}
 
 function rowH(t){
  const c=T[t.type].c;
- const isInc=T[t.type]&&T[t.type].g==='inc',s=isInc===(t.amount>=0)?'+':'−',pd='';
+ const isInc=T[t.type]&&T[t.type].g==='inc',s=(isInc||t.sell)===(t.amount>=0)?'+':'−',pd='';
  return `<div class="row" role="button" tabindex="0" onclick="openSheet('${t.type}',${t.id})"><span class="ico" style="background:color-mix(in srgb,${c} 18%,transparent)">${icon(t.type,t.cat)}</span><span class="t"><b>${esc(t.cat)}</b><small>${fd(t.date)}${t.bank?' · '+esc(t.bank):''}${t.mode?' · '+esc(t.mode):''}${t.note?' · '+esc(t.note):''}</small></span>${pd}<span class="amt" style="color:${c}">${s}${eur(Math.abs(t.amount))}</span></div>`;
 }
 function donut(items,total,label){
@@ -224,7 +225,7 @@ function donut(items,total,label){
  return `<svg viewBox="0 0 140 140" class="donut"><circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--line)" stroke-width="20"/>${arcs}<text x="70" y="68">${eur(total).replace(/\s/g,'')}</text><text class="s" x="70" y="84">${label}</text></svg>`;
 }
 function byCat(l,ty){
- const m={};l.filter(t=>t.type===ty).forEach(t=>m[t.cat]=(m[t.cat]||0)+t.amount);
+ const m={};l.filter(t=>t.type===ty&&!t.sell).forEach(t=>m[t.cat]=(m[t.cat]||0)+t.amount);
  return Object.entries(m).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).map(([n,v])=>({n,v,c:(S.colors||{})['c:'+ty+':'+n]||PAL[Math.max(0,CATS[ty].findIndex(x=>x[0]===n))%PAL.length],e:icon(ty,n)}));
 }
 const sumG=(l,g)=>typesOf(g).reduce((a,k)=>a+sum(l,k),0);
@@ -240,7 +241,7 @@ function resumen(l){
  ${riskCard(l)}${bankCard(l)}`;
 }
 function quickConCard(ty){
- return `<div class="card"><div class="f2"><div><b>🏷️ Conceptos de ${esc(T[ty].n.toLowerCase())}</b><br><small style="color:var(--mute);font-weight:600">${(CATS[ty]||[]).map(c=>c[1]+' '+esc(c[0])).join(' · ')}</small></div><button class="chip on" style="flex:none" onclick="openConFor('${ty}')">＋ Añadir / Editar</button></div></div>`;
+ return `<div class="card"><div class="f2"><div><b>🏷️ Conceptos de ${esc(T[ty].n.toLowerCase())}</b><br><small style="color:var(--mute);font-weight:600">${(CATS[ty]||[]).filter(c=>!isOff(ty,c[0])).map(c=>c[1]+' '+esc(c[0])).join(' · ')}</small></div><button class="chip on" style="flex:none" onclick="openConFor('${ty}')">＋ Añadir / Editar</button></div></div>`;
 }
 function openConFor(ty){
  CON_ONLY=ty;SM='con';CMSG='';CARM=null;
@@ -251,12 +252,12 @@ function section(l,ty){
  const tot=sum(l,ty),items=l.filter(t=>t.type===ty),cats=byCat(l,ty),isInc=T[ty].g==='inc';
  const note=T[ty].d,inc=sumG(l,'inc'),all=outTypes().reduce((a,k)=>a+sum(l,k),0);
  return `<div class="card"><div class="total"><div><small style="color:var(--mute);font-weight:700">${esc(T[ty].n)} del mes</small><br><b style="color:${T[ty].c}">${eur(tot)}</b></div></div><small style="color:var(--mute);font-weight:600">${esc(note)}</small>${isInc?'':`<div class="leg"><span>${pc(tot,inc)} de tus ingresos</span><span>${pc(tot,all)} del gasto total</span></div>`}</div>
- ${ty==='debt'?debtCard():''}${recBtn(ty)}${copyBtn(ty)}${quickConCard(ty)}
+ ${ty==='debt'?debtCard():''}${T[ty].g==='inv'?invCard(ty):''}${recBtn(ty)}${copyBtn(ty)}${quickConCard(ty)}
  ${cats.length&&!isInc?`<div class="card"><h2>Por concepto</h2><div class="donutwrap">${donut(cats,tot,'total')}<div class="cl">${cats.map(c=>`<div><i class="dot" style="background:${c.c}"></i><span class="n">${c.e} ${esc(c.n)}</span><em>${eur(c.v)}</em><small style="color:var(--mute);width:34px;text-align:right">${Math.round(c.v/tot*100)}%</small></div>`).join('')}</div></div></div>`:''}
  <div class="card"><h2>Movimientos</h2>${items.length?items.map(rowH).join(''):`<div class="empty"><big>${isInc?'💸':'🌱'}</big>Todavía no hay ${esc(T[ty].n.toLowerCase())} este mes.</div>`}</div>${ty==='income'?trCard(l):''}`;
 }
 function prevKey(){const d=new Date(V.y,V.m-1,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
-function pending(ty){const cur=S.tx.filter(t=>tm(t)===key()&&t.type===ty);return S.tx.filter(t=>tm(t)===prevKey()&&t.type===ty&&!cur.some(c=>c.cat===t.cat&&c.note===t.note))}
+function pending(ty){const cur=S.tx.filter(t=>tm(t)===key()&&t.type===ty);return S.tx.filter(t=>tm(t)===prevKey()&&t.type===ty&&!isOff(ty,t.cat)&&!cur.some(c=>c.cat===t.cat&&c.note===t.note))}
 function copyBtn(ty){if(!['fixed','debt','invest','income'].includes(ty)&&T[ty].g==='exp')return'';const n=pending(ty).length;return n?`<button class="cp" onclick="copyPrev('${ty}')">↻ Traer ${n} ${n>1?'movimientos':'movimiento'} del mes anterior</button>`:''}
 function copyPrev(ty){const last=new Date(V.y,V.m+1,0).getDate();pending(ty).forEach((t,i)=>{const d=Math.min(+t.date.slice(8),last);S.tx.push({...t,paid:false,id:Date.now()+i,date:key()+'-'+String(d).padStart(2,'0')})});save();render()}
 function render(){applyColors();autoApply();if(['cloud','banks','acc','modes','look','con','cats','exp'].includes(SM))drawSet();if(V.mode==='year')return renderYear();
@@ -270,7 +271,7 @@ function render(){applyColors();autoApply();if(['cloud','banks','acc','modes','l
 function defDate(){const t=new Date();return (t.getFullYear()===V.y&&t.getMonth()===V.m)?t.toISOString().slice(0,10).replace(/^(\d{4}-\d{2}-\d{2})$/,()=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`):key()+'-01'}
 function openSheet(ty,id){
  const t=id?S.tx.find(x=>x.id===id):null;
- const defMode=t?t.mode||'':'Tarjeta';M={type:t?t.type:ty,cat:t?t.cat:null,id:id||null,amount:t?String(Math.abs(t.amount)).replace('.',','):'',date:t?t.date:defDate(),mo:t?tm(t):key(),note:t?t.note:'',bank:t?(t.bank||''):(defMode==='Efectivo'?'':(BANKS[0]||'BBVA')),bank2:t?t.bank2||'':(BANKS[1]||BANKS[0]||'Trade Republic'),mode:defMode,paid:t?!!t.paid:false,refund:!!t&&t.amount<0};
+ const defMode=t?t.mode||'':'Tarjeta';M={type:t?t.type:ty,cat:t?t.cat:null,id:id||null,amount:t?String(Math.abs(t.amount)).replace('.',','):'',date:t?t.date:defDate(),mo:t?tm(t):key(),note:t?t.note:'',bank:t?(t.bank||''):(defMode==='Efectivo'?'':(BANKS[0]||'BBVA')),bank2:t?t.bank2||'':(BANKS[1]||BANKS[0]||'Trade Republic'),mode:defMode,paid:t?!!t.paid:false,refund:!!t&&t.amount<0,sell:!!(t&&t.sell)};
  drawSheet();
 }
 function grab(){const a=$('#amt');if(a){M.amount=a.value;M.date=$('#dt').value;M.note=$('#nt').value;const m=$('#mo');if(m&&m.value)M.mo=m.value}}
@@ -284,7 +285,7 @@ function useDateMonth(){const dm=($('#dt').value||'').slice(0,7);if(dm){$('#mo')
 const moField=()=>`<div class="lbl">Imputar a <small style="font-weight:600;color:var(--mute)">(el mes en el que cuenta, aunque la fecha sea otra)</small></div><div class="f"><input id="mo" type="month" value="${M.mo||key()}" oninput="moHint()" onchange="moHint()"></div><small id="mohint" style="display:block;color:var(--mute);font-weight:600;margin:-4px 0 12px">${(M.date||'').slice(0,7)&&(M.mo||key())!==(M.date||'').slice(0,7)?`La fecha es de ${mlab((M.date||'').slice(0,7))}, pero este movimiento contará en <b>${mlab(M.mo||key())}</b>. <button type="button" class="chip" style="margin-top:6px" onclick="useDateMonth()">Usar el mes de la fecha</button>`:''}</small>`;
 function setType(ty){grab();M.type=ty;M.cat=null;M.manage=M.adding=false;drawSheet()}
 function pickCat(i){grab();M.cat=CATS[M.type][i][0];drawSheet()}
-function drawSheet(){
+function drawSheet(){if(!M.id&&CATS[M.type]&&(!M.cat||isOff(M.type,M.cat))){const a=CATS[M.type].find(x=>!isOff(M.type,x[0]));if(a)M.cat=a[0]}
  if(M.type==='transfer')return drawTr();
  const c=T[M.type].c,af=M.id||M.drawn?'':'autofocus';M.drawn=true;
  $('#sheet').innerHTML=`<div class="ov" onclick="closeSheet()"></div><div class="sh" role="dialog" aria-label="${M.id?'Editar':'Nuevo'} movimiento">
@@ -292,10 +293,11 @@ function drawSheet(){
  ${M.type==='income'?org(false):''}
  <input id="amt" class="amtin" type="text" inputmode="decimal" enterkeyhint="done" onkeydown="amtKey(event,this)" placeholder="0,00 €" value="${esc(M.amount)}" style="color:${c}" onblur="resolveAmt(this)" ${af}><button type="button" class="chip new" style="display:block;margin:0 auto 10px;font-size:12px;padding:5px 12px" onmousedown="event.preventDefault()" onclick="toggleKb('amt',this)">⌨️ Usar signos (= + - * /)</button>
  
- <div class="chips">${CATS[M.type].map((x,i)=>M.manage?`<button class="chip" onclick="rmCat(${i})">${x[1]} ${esc(x[0])} ✕</button>`:`<button class="chip ${M.cat===x[0]?'on':''}" onclick="pickCat(${i})">${x[1]} ${esc(x[0])}</button>`).join('')}<button class="chip new" onclick="grab();M.adding=!M.adding;M.manage=false;drawSheet()">＋ Nueva</button><button class="chip new" onclick="grab();M.manage=!M.manage;M.adding=false;drawSheet()">${M.manage?'Listo':'✎ Editar'}</button></div>
+ <div class="chips">${CATS[M.type].map((x,i)=>!M.manage&&isOff(M.type,x[0])&&M.cat!==x[0]?'':M.manage?`<button class="chip" onclick="rmCat(${i})">${x[1]} ${esc(x[0])} ✕</button>`:`<button class="chip ${M.cat===x[0]?'on':''}" onclick="pickCat(${i})">${x[1]} ${esc(x[0])}</button>`).join('')}<button class="chip new" onclick="grab();M.adding=!M.adding;M.manage=false;drawSheet()">＋ Nueva</button><button class="chip new" onclick="grab();M.manage=!M.manage;M.adding=false;drawSheet()">${M.manage?'Listo':'✎ Editar'}</button></div>
  ${M.adding?`<div class="f"><input id="cn" placeholder="Nuevo concepto" maxlength="24"><input id="ce" placeholder="🙂" maxlength="4" style="flex:none;width:64px;text-align:center"><button class="chip on" style="margin-bottom:12px" onclick="addCat()">Añadir</button></div>`:''}
  ${T[M.type].g==='exp'?`<div class="lbl">Modo de pago</div><div class="chips">${MODES.map((b,i)=>`<button class="chip ${M.mode===b?'on':''}" data-v="${esc(b)}" onclick="setM('mode',this.dataset.v)"><i class="dot" style="background:${mcol(b,i)}"></i> ${esc(b)}</button>`).join('')}</div>`:''}
  ${T[M.type].g==='exp'&&M.mode&&M.mode.toLowerCase()==='efectivo'?`<div class="lbl">Banco</div><small style="display:block;color:var(--mute);font-weight:700;margin:4px 0 12px">💵 Pago en efectivo (sin cargo a ningún banco)</small>`:`<div class="lbl">${T[M.type].g==='inc'?'Banco o efectivo':'Banco'} <small style="font-weight:600;color:var(--mute)">(toca de nuevo para dejar sin banco)</small></div><div class="chips">${BANKS.map((b,i)=>`<button class="chip ${M.bank===b?'on':''}" data-v="${esc(b)}" onclick="setM('bank',this.dataset.v)"><i class="dot" style="background:${bcol(b,i)}"></i> ${esc(b)}</button>`).join('')}${T[M.type].g==='inc'?`<button class="chip ${String(M.mode||'').toLowerCase()==='efectivo'?'on':''}" onclick="setM('mode','${String(M.mode||'').toLowerCase()==='efectivo'?'':'Efectivo'}')">💵 Efectivo</button>`:''}</div>`}
+   ${T[M.type].g==='inv'?`<div class="chips"><button class="chip ${M.sell?'':'on'}" onclick="setM('sell',false)">Compra (sale dinero)</button><button class="chip ${M.sell?'on':''}" onclick="setM('sell',true)">Venta (entra dinero)</button></div>`:''}
  ${T[M.type].g==='exp'?`<div class="chips"><button class="chip ${M.refund?'on':''}" onclick="setM('refund',${!M.refund})">↩ Es un reembolso</button></div>`:''}
  <div class="f"><input id="dt" type="date" value="${M.date}" oninput="moHint()" onchange="moHint()"><input id="nt" placeholder="Nota (opcional)" maxlength="60" value="${esc(M.note)}"></div>
  ${moField()}
@@ -332,7 +334,7 @@ function accCalc(b){
  const a=(S.acc.a||{})[b];if(!a)return null;
  const td=isoD(new Date()),list=[];let bal=a.amt,prev=a.amt,np=0;
  S.tx.forEach(t=>{
-  if(!accIn(t,a))return;const f=accFx(t,b);if(!f)return;
+  if(!accIn(t,a))return;let f=accFx(t,b);if(!f)return;if(t.sell)f=-f;
   list.push([t,f]);prev+=f;
   if(accFut(t,td))np++;else bal+=f;
  });
@@ -494,7 +496,7 @@ function renderYear(){
  const cv=D.map((d,m)=>fut(m)?null:bt+inv.filter(t=>tm(t)<=ym(m)).reduce((a,t)=>a+t.amount,0));
  const btn=(k,n,cur,fn)=>`<button class="${cur===k?'on':''}" ${cur===k?'style="background:var(--brand)"':''} onclick="${fn}">${n}</button>`;
  
- $('#app').innerHTML=`<header><button class="arr" aria-label="Año anterior" onclick="V.y--;render()">‹</button><h1>${V.y}</h1><button class="arr" aria-label="Año siguiente" onclick="V.y++;render()">›</button></header>${modeSeg()}<div class="seg" style="margin:6px 0 10px">${btn('sum','Resumen',V.yt||'sum',"V.yt='sum';render()")}${btn('bud','🎯 Presupuesto',V.yt||'sum',"V.yt='bud';render()")}</div>${V.yt==='bud'?yearBud():`
+ $('#app').innerHTML=`<header><button class="arr" aria-label="Año anterior" onclick="V.y--;render()">‹</button><h1>${V.y}</h1><button class="arr" aria-label="Año siguiente" onclick="V.y++;render()">›</button></header>${modeSeg()}<div class="seg" style="margin:6px 0 10px">${btn('sum','Resumen',V.yt||'sum',"V.yt='sum';render()")}${btn('bud','🎯 Presupuesto',V.yt||'sum',"V.yt='bud';render()")}${btn('ev','📅 Previstos',V.yt||'sum',"V.yt='ev';render()")}</div>${V.yt==='ev'?evView():V.yt==='bud'?yearBud():`
  <div class="hero"><small>Ahorro del año</small><div class="big ${ta<0?'neg':''}">${eur(ta)}</div><small>${ti>0?`Has ahorrado el ${pct1(ta,ti)} de tus ingresos`:'Aún no hay movimientos este año'}</small></div>
  <div class="tri"><div class="mini"><small><i class="dot" style="background:var(--inc)"></i>Ingresos</small><b>${eur(ti)}</b></div><div class="mini"><small><i class="dot" style="background:var(--exp)"></i>Gastos</small><b>${eur(te)}</b></div><div class="mini"><small><i class="dot" style="background:var(--inv)"></i>Inversión</small><b>${eur(tv)}</b></div></div>
  <div class="card"><h2>Evolución mes a mes</h2><div class="seg" style="margin-bottom:10px">${btn('line','Líneas',ct,"V.ct='line';render()")}${btn('col','Columnas',ct,"V.ct='col';render()")}</div>${ch}<div class="leg" role="group" aria-label="Series del gráfico">${ser.map(s=>`<button class="lg ${V.vis[s[2]]?'':'off'}" aria-pressed="${V.vis[s[2]]}" onclick="togVis('${s[2]}')"><i class="dot" style="background:var(${s[0]})"></i>${s[1]}</button>`).join('')}</div>${ct==='col'?'<div class="leg"><span>Gastos agrupa fijos, semifijos y variables; cada uno con su color. Ingresos se ve como una marca verde.</span></div>':''}</div>
@@ -503,7 +505,7 @@ function renderYear(){
 }
 let uidN=0,RT='fixed',R=null,RG=false,SM=null;const uid=()=>Date.now()*100+(uidN++%100);
 function recs(ty){return (S.rec||[]).filter(r=>r.type===ty)}
-function recMissing(ty){const k=key(),o=[];recs(ty).forEach(r=>r.days.slice(0,r.times).forEach((d,j)=>{if(!(r.skip||[]).includes(k)&&!S.tx.some(t=>t.rid===r.id&&t.occ===j&&tm(t)===k))o.push([r,j,d])}));return o}
+function recMissing(ty){const k=key(),o=[];recs(ty).forEach(r=>r.days.slice(0,r.times).forEach((d,j)=>{if(!(fromOff(r.type+':'+r.cat)&&k>=fromOff(r.type+':'+r.cat))&&!(r.skip||[]).includes(k)&&!S.tx.some(t=>t.rid===r.id&&t.occ===j&&tm(t)===k))o.push([r,j,d])}));return o}
 function applyRec(ty){const k=key(),last=new Date(V.y,V.m+1,0).getDate();recMissing(ty).forEach(([r,j,d])=>{const md=['fixed','debt'].includes(r.type)||T[r.type].g==='exp'?r.mode||'':'',bk=(md.toLowerCase()==='efectivo')?'':r.bank;S.tx.push({id:uid(),type:r.type,cat:r.cat,amount:r.amount,bank:bk,mode:md,paid:false,date:k+'-'+String(Math.min(d,last)).padStart(2,'0'),note:r.note||'',rid:r.id,occ:j})});save()}
 function autoApply(){
  if(!S.auto||V.mode==='year'||!(S.rec||[]).length)return;
@@ -554,10 +556,31 @@ const pv=s=>{s=String(s).trim();if(!s)return NaN;if(s[0]==='=')return calc(s.sli
 const dtot=n=>(S.debtTot||{})[n]||0;
 const debtPaid=n=>S.tx.filter(t=>t.type==='debt'&&t.cat===n).reduce((a,t)=>a+t.amount,0);
 function setDebtTot(n,v){const s=String(v).trim(),x=pv(s);S.debtTot=S.debtTot||{};if(s===''||isNaN(x)||x<=0)delete S.debtTot[n];else S.debtTot[n]=x;save();render()}
+const isDone=n=>!!(S.debtDone||{})[n];
+const fromOff=k=>k==='income:Ingresos'?undefined:(S.off||{})[k]||(k.startsWith('debt:')?(S.debtDone||{})[k.slice(5)]:undefined);
+const isOff=(ty,n)=>!!fromOff(ty+':'+n);
+const offIn=(k,p)=>{const f=fromOff(k);return !!f&&p>=f.slice(0,p.length)&&!S.tx.some(t=>t.type+':'+t.cat===k&&tm(t).startsWith(p))};
+function toggleOff(t,i){const n=CATS[t][i][0],k=t+':'+n,td=isoD(new Date());S.off=S.off||{};CARM=null;
+ if(S.off[k]){delete S.off[k];CMSG=`«${n}» activado.`}else{
+  S.tx=S.tx.filter(x=>!(x.type===t&&x.cat===n&&x.rid&&x.date>td));
+  S.off[k]=S.tx.filter(x=>x.type===t&&x.cat===n).map(tm).sort().pop()||td.slice(0,7);
+  CMSG=`«${n}» desactivado: ya no saldrá en los presupuestos.`}
+ save();render()}
+function toggleDone(i){const n=CATS.debt[i][0];S.debtDone=S.debtDone||{};
+ if(isDone(n))delete S.debtDone[n];else{
+  if(!confirm(`¿Marcar «${n}» como devuelta? Dejará de salir en los presupuestos y se detendrán sus recurrencias. Sus datos se conservan.`))return;
+  const td=isoD(new Date());S.tx=S.tx.filter(t=>!(t.type==='debt'&&t.cat===n&&t.rid&&t.date>td));
+  S.debtDone[n]=S.tx.filter(t=>t.type==='debt'&&t.cat===n).map(tm).sort().pop()||td.slice(0,7)}
+ save();render()}
+function doneList(){
+ const d=CATS.debt.map((c,i)=>[c,i]).filter(([c])=>isDone(c[0]));if(!d.length)return'';
+ return `<details class="acc" ${(V.op||{}).done?'open':''} ontoggle="(V.op=V.op||{}).done=this.open"><summary>✅ Deudas devueltas<b><small style="color:var(--mute)">${d.length}</small></b></summary><div class="card">${d.map(([c,i])=>{
+  const n=c[0],l=S.tx.filter(t=>t.type==='debt'&&t.cat===n).sort((a,b)=>b.date.localeCompare(a.date));
+  return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="f2"><b>${c[1]} ${esc(n)}</b><button class="chip" onclick="toggleDone(${i})">Reactivar</button></div><small style="display:block;color:var(--mute);font-weight:600;margin:4px 0">Devuelto: ${eur(debtPaid(n))}${dtot(n)?' de '+eur(dtot(n)):''} · ${l.length} ${l.length===1?'pago':'pagos'}</small>${l.map(movRow).join('')}</div>`}).join('')}</div></details>`}
 function debtCard(){
- return `<div class="card"><h2>Progreso de cada deuda</h2><small style="color:var(--mute);font-weight:600">Indica el total de cada deuda: se va llenando con los pagos que registres en ese concepto, de cualquier mes.</small>${CATS.debt.map(c=>{
+ return `<div class="card"><h2>Progreso de cada deuda</h2><small style="color:var(--mute);font-weight:600">Indica el total de cada deuda: se va llenando con los pagos que registres en ese concepto, de cualquier mes.</small>${CATS.debt.map((c,ci)=>{if(isDone(c[0]))return'';
   const n=c[0],t=dtot(n),p=debtPaid(n),left=Math.max(0,t-p),pr=t>0?Math.max(0,Math.min(100,p/t*100)):0;
-  return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="f2"><span>${c[1]} ${esc(n)}</span><input class="bi" style="width:110px" inputmode="decimal" placeholder="Total deuda €" value="${f2(t||null)}" data-n="${esc(n)}" onchange="setDebtTot(this.dataset.n,this.value)" aria-label="Total de la deuda ${esc(n)}"></div>${t>0?`<div class="pbar" role="progressbar" aria-valuenow="${Math.round(pr)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pr}%;background:var(--debt)"></i></div><div class="leg" style="margin-top:4px"><span style="color:${left?'var(--mute)':'var(--inc)'};font-weight:${left?600:800}">${left?`${eur(p)} pagado de ${eur(t)} · pendiente ${eur(left)}`:'¡Deuda saldada!'}</span><span>${Math.round(pr)}%</span></div>`:`<div class="leg" style="margin-top:2px"><span>Pagado hasta ahora: ${eur(p)} · define el total para ver el progreso</span></div>`}</div>`}).join('')}</div>`;
+  return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="f2"><span>${c[1]} ${esc(n)}</span><input class="bi" style="width:110px" inputmode="decimal" placeholder="Total deuda €" value="${f2(t||null)}" data-n="${esc(n)}" onchange="setDebtTot(this.dataset.n,this.value)" aria-label="Total de la deuda ${esc(n)}"></div>${t>0?`<div class="pbar" role="progressbar" aria-valuenow="${Math.round(pr)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pr}%;background:var(--debt)"></i></div><div class="leg" style="margin-top:4px"><span style="color:${left?'var(--mute)':'var(--inc)'};font-weight:${left?600:800}">${left?`${eur(p)} pagado de ${eur(t)} · pendiente ${eur(left)}`:'¡Deuda saldada!'}</span><span>${Math.round(pr)}%</span></div>`:`<div class="leg" style="margin-top:2px"><span>Pagado hasta ahora: ${eur(p)} · define el total para ver el progreso</span></div>`}<button class="chip" style="margin-top:8px" onclick="toggleDone(${ci})">✓ Marcar como devuelta</button></div>`}).join('')}</div>${doneList()}`;
 }
 function acc(l,ty,tot){const v=sum(l,ty);return `<details class="acc" ${(V.op||{})[ty]?'open':''} ontoggle="(V.op=V.op||{})['${ty}']=this.open"><summary><i class="dot" style="background:${T[ty].c}"></i>${T[ty].n}<b>${eur(v)} <small style="color:var(--mute)">${pc(v,tot)}</small></b></summary>${section(l,ty)}</details>`}
 function incView(l){
@@ -567,8 +590,8 @@ function incView(l){
  return ks.map(k=>acc(l,k,tot)).join('');
 }
 function movRow(t){
- const c=T[t.type].c,isInc=T[t.type].g==='inc',sg=isInc===(t.amount>=0)?'+':'−',
-  pd='';
+ const c=T[t.type].c,isInc=T[t.type].g==='inc',sg=(isInc||t.sell)===(t.amount>=0)?'+':'−',
+  pd=t.sell?'<span class="pd">Venta</span>':'';
  return `<div class="row" role="button" tabindex="0" onclick="openSheet('${t.type}',${t.id})"><span class="ico" style="background:color-mix(in srgb,${c} 18%,transparent)">${icon(t.type,t.cat)}</span><span class="t"><b>${esc(t.cat)}</b><small>${fd(t.date)} · ${esc(T[t.type].s)}${t.bank?' · '+esc(t.bank):''}${t.mode?' · '+esc(t.mode):''}${t.note?' · '+esc(t.note):''}</small></span>${pd}<span class="amt" style="color:${c}">${sg}${eur(Math.abs(t.amount))}</span></div>`;
 }
 function movAcc(l){
@@ -580,14 +603,14 @@ function gastos(l){
  return `<div class="card"><h2>Peso de cada tipo de gasto</h2>${tot>0?`<div class="donutwrap">${donut(it,tot,'gasto total')}<div class="cl">${it.map(i=>`<div><i class="dot" style="background:${i.c}"></i><span class="n">${esc(T[i.k].n.replace(/^Gastos\s+/i,''))}</span><em>${eur(i.v)}</em><small style="color:var(--mute);width:34px;text-align:right">${pc(i.v,tot)}</small></div>`).join('')}</div></div>`:'<div class="empty"><big>🌱</big>Aún no hay gastos este mes.</div>'}</div>${ks.map(k=>acc(l,k,tot)).join('')}${movAcc(l)}`;
 }
 const recPlan=(k,m)=>{let f=false,t=0;(S.rec||[]).forEach(r=>{if(r.type+':'+r.cat===k){f=true;if(!(r.skip||[]).includes(m))t+=r.amount*r.times}});return f?Math.round(t*100)/100:undefined};
-const planOf=(k,m)=>{m=m||key();const o=S.budMo&&S.budMo[m];return o&&o[k]!=null?o[k]:recPlan(k,m)};
-const incPlan=m=>{const v=planOf('income:Ingresos',m);return v!=null?v:CATS.income.reduce((a,c)=>a+(planOf('income:'+c[0],m)||0),0)};
+const planOf=(k,m)=>{m=m||key();if(offIn(k,m))return;const o=S.budMo&&S.budMo[m];return o&&o[k]!=null?o[k]:recPlan(k,m)};
+const incPlan=m=>{const v=CATS.income.map(c=>planOf('income:'+c[0],m)).filter(x=>x!=null);return v.length?r2(v.reduce((a,x)=>a+x,0)):planOf('income:Ingresos',m)||0};
 function putPlan(k,x){const m=key();S.budMo=S.budMo||{};const o=S.budMo[m]=S.budMo[m]||{};if(x==null)delete o[k];else o[k]=x}
 function setBud(k,v){const s=String(v).trim(),x=pv(s);putPlan(k,s===''||isNaN(x)||x<0?null:x);save();render()}
 function budRow(l,ty,c){
- const n=c[0],k=ty+':'+n,lim=ty==='income'?incPlan():planOf(k),o=S.budMo&&S.budMo[key()],adj=o&&o[k]!=null,good=ty==='income'||ty==='saving',
+ const n=c[0],k=ty+':'+n,lim=planOf(k),o=S.budMo&&S.budMo[key()],adj=o&&o[k]!=null,good=ty==='income'||ty==='saving',
   fromRec=!adj&&recPlan(k,key())!==undefined,
-  sp=ty==='saving'?ah(l):ty==='income'?sum(l,'income'):l.filter(t=>t.type===ty&&t.cat===n).reduce((a,t)=>a+t.amount,0),p=lim?sp/lim:0,
+  sp=ty==='saving'?ah(l):l.filter(t=>t.type===ty&&t.cat===n&&!t.sell).reduce((a,t)=>a+t.amount,0),p=lim?sp/lim:0,
   over=!good&&lim>0&&Math.round(sp*100)>Math.round(lim*100),
   col=ty==='saving'?'var(--sav)':good?(p>=1?'var(--inc)':'var(--brand)'):over?'var(--exp)':'var(--inc)',
   vb=ty==='income'?'recibido':ty==='saving'?'ahorrado':'gastado',
@@ -642,20 +665,20 @@ function precCard(l){
 }
 function budView(l){
  const blk=(id,title,color,plan,real,rows)=>`<details class="acc" ${(V.op||{})['pb'+id]?'open':''} ontoggle="(V.op=V.op||{})['pb${id}']=this.open"><summary><i class="dot" style="background:var(${color})"></i>${esc(title)}<b>${eur(plan)} <small style="color:var(--mute)">real ${eur(real)}</small></b></summary><div class="card">${rows}</div></details>`,
-  rows=t=>(CATS[t]||[]).map(c=>budRow(l,t,c)).join('')+`<button class="cp" style="margin-top:10px" onclick="openConFor('${t}')">＋ Gestionar conceptos de ${esc(T[t].n.toLowerCase())}</button>`;
+  rows=t=>(CATS[t]||[]).filter(c=>!offIn(t+':'+c[0],key())).map(c=>budRow(l,t,c)).join('')+`<button class="cp" style="margin-top:10px" onclick="openConFor('${t}')">＋ Gestionar conceptos de ${esc(T[t].n.toLowerCase())}</button>`;
  const expBlks=typesOf('exp').map(k=>blk(k,T[k].n,T[k].v,planSum(k),sum(l,k),rows(k))).join('');
  const invKs=[...typesOf('inv'),...typesOf('sav')];
  const invPlan=invKs.reduce((a,k)=>a+planSum(k),0)+planSum('saving');
  const invReal=invKs.reduce((a,k)=>a+sum(l,k),0)+ah(l);
  const invRows=invKs.map(k=>rows(k)).join('')+budRow(l,'saving',[SAV_META.n,'🐷']);
- return planBanner()+planTop(l)+precCard(l)+`<div class="card"><h2>Ingresos previstos</h2>${budRow(l,'income',[T.income.n,'💵'])}<small style="color:var(--mute);font-weight:600;display:block;margin-top:8px">Cada mes guarda su propio presupuesto: lo que cambies aquí no afecta a otros meses. Los conceptos con recurrencia se rellenan solos.</small></div>`
-  +expBlks
+ return planBanner()+planTop(l)+precCard(l)+evNote(key())+`<div class="card"><h2>Ingresos previstos · ${eur(incPlan())}</h2>${(CATS.income||[]).filter(c=>!offIn('income:'+c[0],key())).map(c=>budRow(l,'income',c)).join('')}<button class="cp" style="margin-top:10px" onclick="openConFor('income')">＋ Gestionar conceptos de ingresos</button><small style="color:var(--mute);font-weight:600;display:block;margin-top:8px">Cada mes guarda su propio presupuesto. Si antes tenías un total de ingresos, se sustituye al repartirlo por concepto.</small></div>`
+   +expBlks
   +blk('inv','Inversiones y '+SAV_META.n.toLowerCase(),'--inv',invPlan,invReal,invRows);
 }
 const yKeys=()=>MN.map((_,i)=>V.y+'-'+pad2(i+1));
 const yOwn=k=>((S.budY||{})[V.y]||{})[k];
 const yAuto=k=>r2(yKeys().reduce((a,m)=>a+((k==='income:Ingresos'?incPlan(m):planOf(k,m))||0),0));
-const yPlan=k=>{if(k==='saving:Ahorro'&&S.goalY>0)return S.goalY;const o=yOwn(k);return o!=null?o:yAuto(k)};
+const yPlan=k=>{if(offIn(k,String(V.y)))return 0;if(k==='saving:Ahorro'&&S.goalY>0)return S.goalY;const o=yOwn(k);return o!=null?o:yAuto(k)};
 const ySum=t=>(CATS[t]||[]).reduce((a,c)=>a+yPlan(t+':'+c[0]),0);
 function setBudY(k,v){const x=pv(String(v).trim()),ok=!isNaN(x)&&x>=0;
  if(k==='saving:Ahorro')S.goalY=ok?x:0;
@@ -663,7 +686,7 @@ function setBudY(k,v){const x=pv(String(v).trim()),ok=!isNaN(x)&&x>=0;
 function copyBudY(){S.budY[V.y]={...S.budY[V.y-1],...S.budY[V.y]};save();render()}
 function yRow(l,ty,c){
  const n=c[0],k=ty+':'+n,lim=yPlan(k),good=ty==='income'||ty==='saving',
-  sp=ty==='saving'?ah(l):ty==='income'?sum(l,'income'):l.filter(t=>t.type===ty&&t.cat===n).reduce((a,t)=>a+t.amount,0),
+  sp=ty==='saving'?ah(l):l.filter(t=>t.type===ty&&t.cat===n&&!t.sell).reduce((a,t)=>a+t.amount,0),
   p=lim>0?sp/lim:0,over=!good&&lim>0&&Math.round(sp*100)>Math.round(lim*100),
   col=ty==='saving'?'var(--sav)':good?'var(--brand)':over?'var(--exp)':'var(--inc)',
   vb=ty==='income'?'Recibido':ty==='saving'?'Ahorrado':'Gastado',
@@ -673,18 +696,38 @@ function yRow(l,ty,c){
 function yearBud(){
  const l=S.tx.filter(t=>tm(t).slice(0,4)===String(V.y));
  const blk=(id,title,color,plan,real,rows)=>`<details class="acc" ${(V.op||{})['yb'+id]?'open':''} ontoggle="(V.op=V.op||{})['yb${id}']=this.open"><summary><i class="dot" style="background:var(${color})"></i>${esc(title)}<b>${eur(plan)} <small style="color:var(--mute)">real ${eur(real)}</small></b></summary><div class="card">${rows}</div></details>`,
-  rows=t=>(CATS[t]||[]).map(c=>yRow(l,t,c)).join('')+`<button class="cp" style="margin-top:10px" onclick="openConFor('${t}')">＋ Gestionar conceptos de ${esc(T[t].n.toLowerCase())}</button>`;
- const inc=yPlan('income:Ingresos'),exp=typesOf('exp').reduce((a,k)=>a+ySum(k),0),invKs=[...typesOf('inv'),...typesOf('sav')],inv=invKs.reduce((a,k)=>a+ySum(k),0),sav=yPlan('saving:Ahorro');
+  rows=t=>(CATS[t]||[]).filter(c=>!offIn(t+':'+c[0],String(V.y))).map(c=>yRow(l,t,c)).join('')+`<button class="cp" style="margin-top:10px" onclick="openConFor('${t}')">＋ Gestionar conceptos de ${esc(T[t].n.toLowerCase())}</button>`;
+ const inc=ySum('income')||yPlan('income:Ingresos'),exp=typesOf('exp').reduce((a,k)=>a+ySum(k),0),invKs=[...typesOf('inv'),...typesOf('sav')],inv=invKs.reduce((a,k)=>a+ySum(k),0),sav=yPlan('saving:Ahorro');
  const line=(n,v)=>`<div class="f2"><span>${n}</span><span><b>${eur(v)}</b> <small style="color:var(--mute)">${pc(v,inc)}</small></span></div>`;
  const prev=(S.budY||{})[V.y-1],own=(S.budY||{})[V.y];
  return (prev&&!(own&&Object.keys(own).length)?`<button class="cp" onclick="copyBudY()">Copiar presupuesto de ${V.y-1}</button>`:'')
  +planTop(l,inc,exp+inv+sav)
  +`<div class="card"><h2>Tu plan para ${V.y}</h2>${line('Gastos',exp)}${line('Inversión',inv)}${line('Ahorro',sav)}</div>`
- +`<div class="card"><h2>Ingresos previstos</h2>${yRow(l,'income',[T.income.n,'💵'])}<small style="color:var(--mute);display:block;margin-top:8px">Escribe el total del año. Para un gasto mensual puedes poner 50*12. Si borras un importe, vuelve a la suma de tus meses y recurrencias.</small></div>`
+ +`<div class="card"><h2>Ingresos previstos</h2><b>${eur(inc)}</b>${(CATS.income||[]).filter(c=>!offIn('income:'+c[0],String(V.y))).map(c=>yRow(l,'income',c)).join('')}<small style="color:var(--mute);display:block;margin-top:8px">Escribe el total del año. Para un gasto mensual puedes poner 50*12. Si borras un importe, vuelve a la suma de tus meses y recurrencias.</small></div>`
  +typesOf('exp').map(k=>blk(k,T[k].n,T[k].v,ySum(k),sum(l,k),rows(k))).join('')
  +blk('inv','Inversiones y '+SAV_META.n.toLowerCase(),'--inv',inv+sav,invKs.reduce((a,k)=>a+sum(l,k),0)+ah(l),invKs.map(rows).join('')+yRow(l,'saving',[SAV_META.n,'🐷']));
 }
-const ah=x=>sumG(x,'inc')-sumG(x,'exp')-sumG(x,'inv')-sumG(x,'sav');
+function invCard(ty){
+ const rows=CATS[ty].map((c,i)=>{const l=S.tx.filter(t=>t.type===ty&&t.cat===c[0]);if(!l.length)return'';
+  const b=sum(l,ty),v=sold(l),off=isOff(ty,c[0]),g=r2(v-b);
+  return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="f2"><b>${c[1]} ${esc(c[0])}</b><button class="chip" onclick="toggleOff('${ty}',${i})">${off?'Reabrir':'Cerrar'}</button></div><small style="display:block;margin-top:4px;color:var(--mute);font-weight:600">Comprado ${eur(b)} · Vendido ${eur(v)}</small>${off?`<b style="color:var(${g<0?'--exp':'--inc'})">${g<0?'Pérdida':'Ganancia'}: ${eur(Math.abs(g))}</b>`:v?`<small>${g<0?'Por recuperar':'Ya ganado'}: ${eur(Math.abs(g))}</small>`:''}</div>`}).join('');
+ return rows?`<div class="card"><h2>Compras y ventas (histórico)</h2>${rows}</div>`:''}
+const mi=k=>+k.slice(0,4)*12+ +k.slice(5,7)-1;
+function evShare(e,m){
+ let due=e.d.slice(0,7);if(e.rep&&due<m)due=(+m.slice(0,4)+(e.d.slice(5,7)<m.slice(5,7)?1:0))+e.d.slice(4,7);
+ const n=Math.max(1,Math.min(12,mi(due)-mi(e.s)+1)),left=mi(due)-mi(m);
+ return m>=e.s&&left>=0&&left<n?r2(e.a/n):0}
+const evTotal=m=>r2((S.ev||[]).reduce((a,e)=>a+evShare(e,m),0));
+const evNote=m=>evTotal(m)?`<div class="card"><b>📅 Para tus gastos previstos, aparta este mes ${eur(evTotal(m))}</b></div>`:'';
+function addEv(){const n=$('#ev-n').value.trim(),d=$('#ev-d').value,a=pv($('#ev-a').value);if(!n||!d||!(a>0)){alert('Pon nombre, fecha e importe');return}
+ (S.ev=S.ev||[]).push({id:Date.now(),n,d,a:r2(a),rep:$('#ev-r').checked,s:isoD(new Date()).slice(0,7)});save();render()}
+function delEv(id){if(!confirm('¿Eliminar este gasto previsto?'))return;S.ev=S.ev.filter(e=>e.id!==id);save();render()}
+function evView(){
+ const y=String(V.y),m=isoD(new Date()).slice(0,7),l=(S.ev||[]).filter(e=>e.rep?y>=e.d.slice(0,4):y===e.d.slice(0,4)).sort((a,b)=>a.d.slice(5).localeCompare(b.d.slice(5))),tot=l.reduce((a,e)=>a+e.a,0);
+ return `<div class="card"><h2>Gastos previstos de ${y}: ${eur(tot)}</h2><small style="color:var(--mute);font-weight:600">Media: ${eur(tot/12)} al mes · Este mes aparta: ${eur(evTotal(m))}</small></div>
+ <div class="card">${l.map(e=>`<div class="f2" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(e.n)}</b><small style="display:block;color:var(--mute)">${+e.d.slice(8)} ${MN[+e.d.slice(5,7)-1]}${e.rep?' · cada año':''}${evShare(e,m)?' · aparta '+eur(evShare(e,m))+'/mes':''}</small></span><span><b>${eur(e.a)}</b> <button class="chip" aria-label="Eliminar ${esc(e.n)}" onclick="delEv(${e.id})">✕</button></span></div>`).join('')||'<div class="empty">Aún no hay fechas previstas.</div>'}</div>
+ <div class="card"><h2>Añadir fecha</h2><input class="bi" id="ev-n" style="width:100%;text-align:left" placeholder="Ej. Seguro de la moto" aria-label="Nombre"><div class="f2"><input class="bi" id="ev-d" type="date" aria-label="Fecha"><input class="bi" id="ev-a" inputmode="decimal" placeholder="Importe €" aria-label="Importe"></div><label style="display:block;margin:8px 0"><input type="checkbox" id="ev-r" checked> Se repite cada año</label><button class="cp" onclick="addEv()">＋ Añadir</button></div>`}
+const ah=x=>sumG(x,'inc')-sumG(x,'exp')-sumG(x,'inv')-sumG(x,'sav')+sold(x);
 const goalOf=k=>(S.goalMo&&S.goalMo[k]>0)?S.goalMo[k]:(S.goalY>0?S.goalY/12:0);
 function setGoal(t,v){const x=parseFloat(String(v).replace(',','.'));if(t==='Y')S.goalY=x>0?x:0;else{S.goalMo=S.goalMo||{};if(x>0)S.goalMo[key()]=x;else delete S.goalMo[key()]}save();render()}
 function closeNote(){
@@ -829,7 +872,7 @@ function dlCsv(){
  const q=v=>{v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},
  n=v=>String(Math.round(v*100)/100).replace('.',','),
  head=['Fecha','Tipo','Categoría','Nota','Importe','Neto','Banco','Banco destino','Modo de pago','Mes imputado'],
- rows=exList().map(t=>[t.date,TN(t),t.cat,t.note||'',n(t.amount),n(sgn(t)),t.bank||'',t.bank2||'',t.mode||'',tm(t)]),
+ rows=exList().map(t=>[t.date,TN(t),t.cat,t.note||'',n((t.sell?-t.amount:t.amount)),n(sgn(t)),t.bank||'',t.bank2||'',t.mode||'',tm(t)]),
  csv='\ufeff'+[head,...rows].map(r=>r.map((c,i)=>i===4||i===5?c:q(c)).join(';')).join('\r\n'),
  a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
@@ -870,7 +913,7 @@ function editCon(t,i,f,v){
  c[0]=v;
  S.tx.forEach(x=>{if(x.type===t&&x.cat===old)x.cat=v});(S.rec||[]).forEach(r=>{if(r.type===t&&r.cat===old)r.cat=v});
  renameKey(S.bud,t+':'+old,t+':'+v);Object.values(S.budMo||{}).forEach(o=>renameKey(o,t+':'+old,t+':'+v));Object.values(S.budY||{}).forEach(o=>renameKey(o,t+':'+old,t+':'+v));
- renameKey(S.colors,ckey(t,old),ckey(t,v));if(t==='invest')renameKey(S.invBase,old,v);if(t==='debt')renameKey(S.debtTot,old,v);
+ renameKey(S.colors,ckey(t,old),ckey(t,v));if(t==='invest')renameKey(S.invBase,old,v);renameKey(S.off,t+':'+old,t+':'+v);if(t==='debt'){renameKey(S.debtTot,old,v);renameKey(S.debtDone,old,v)}
  CMSG=`«${old}» ahora es «${v}»: se han actualizado sus movimientos, recurrencias y previsión.`;save();render();
 }
 function addCon(t){
@@ -886,12 +929,12 @@ function delCon(t,i){
  CARM=null;CMSG=`«${c[0]}» eliminado.`;CATS[t].splice(i,1);
  S.rec=(S.rec||[]).filter(r=>!(r.type===t&&r.cat===c[0]));
  if(S.bud)delete S.bud[t+':'+c[0]];Object.values(S.budMo||{}).forEach(o=>delete o[t+':'+c[0]]);Object.values(S.budY||{}).forEach(o=>delete o[t+':'+c[0]]);
- if(S.colors)delete S.colors[ckey(t,c[0])];if(t==='invest'&&S.invBase)delete S.invBase[c[0]];if(t==='debt'&&S.debtTot)delete S.debtTot[c[0]];
+ if(S.colors)delete S.colors[ckey(t,c[0])];if(t==='invest'&&S.invBase)delete S.invBase[c[0]];if(t==='debt'&&S.debtTot)delete S.debtTot[c[0]];if(t==='debt'&&S.debtDone)delete S.debtDone[c[0]];if(S.off)delete S.off[t+':'+c[0]];
  save();render();
 }
 function conBody(){
  const C=S.colors||{};
- return `<small style="color:var(--mute);font-weight:600">Crea, renombra o elimina los conceptos de cada bloque. Al renombrar se actualizan tus movimientos, recurrencias y previsión.</small>${CMSG?`<div class="note" style="background:var(--bg);margin:10px 0" role="status">${esc(CMSG)}</div>`:''}${getConT().map(([t,title])=>`<details class="acc" ${(V.op||{})['con_'+t]?'open':''} ontoggle="(V.op=V.op||{})['con_${t}']=this.open"><summary style="background:var(--bg);box-shadow:none;padding:12px 14px">${title}<b style="color:var(--mute);font-weight:700">${CATS[t].length}</b></summary><div style="padding:6px 2px">${CATS[t].map((c,i)=>`<div class="f2"><input type="color" class="cin" data-k="${esc(ckey(t,c[0]))}" value="${C[ckey(t,c[0])]||PAL[i%PAL.length]}" onchange="setCol(this.dataset.k,this.value)" aria-label="Color de ${esc(c[0])}"><input class="bi" style="width:56px;text-align:center" maxlength="8" value="${esc(c[1])}" onchange="editCon('${t}',${i},'e',this.value)" aria-label="Icono de ${esc(c[0])}"><input class="bi" style="text-align:left;flex:1" value="${esc(c[0])}" maxlength="30" onchange="editCon('${t}',${i},'n',this.value)" aria-label="Nombre del concepto"><button class="chip ${CARM===t+':'+i?'on':''}" aria-label="Eliminar ${esc(c[0])}" onclick="delCon('${t}',${i})">${CARM===t+':'+i?'¿Seguro?':'✕'}</button></div>`).join('')}<div class="f2" style="margin-top:6px"><input class="bi" id="ce-${t}" style="width:56px;text-align:center" maxlength="8" placeholder="🙂" aria-label="Icono del nuevo concepto"><input class="bi" id="cn-${t}" style="text-align:left;flex:1" maxlength="30" placeholder="Nuevo concepto" aria-label="Nombre del nuevo concepto"><button class="chip on" onclick="addCon('${t}')">＋ Añadir</button></div></div></details>`).join('')}`;
+ return `<small style="color:var(--mute);font-weight:600">Crea, renombra, desactiva (⏸) o elimina los conceptos de cada bloque. Desactivar conserva el historial. Al renombrar se actualizan tus movimientos, recurrencias y previsión.</small>${CMSG?`<div class="note" style="background:var(--bg);margin:10px 0" role="status">${esc(CMSG)}</div>`:''}${getConT().map(([t,title])=>`<details class="acc" ${(V.op||{})['con_'+t]?'open':''} ontoggle="(V.op=V.op||{})['con_${t}']=this.open"><summary style="background:var(--bg);box-shadow:none;padding:12px 14px">${title}<b style="color:var(--mute);font-weight:700">${CATS[t].length}</b></summary><div style="padding:6px 2px">${CATS[t].map((c,i)=>`<div class="f2"><input type="color" class="cin" data-k="${esc(ckey(t,c[0]))}" value="${C[ckey(t,c[0])]||PAL[i%PAL.length]}" onchange="setCol(this.dataset.k,this.value)" aria-label="Color de ${esc(c[0])}"><input class="bi" style="width:56px;text-align:center" maxlength="8" value="${esc(c[1])}" onchange="editCon('${t}',${i},'e',this.value)" aria-label="Icono de ${esc(c[0])}"><input class="bi" style="text-align:left;flex:1" value="${esc(c[0])}" maxlength="30" onchange="editCon('${t}',${i},'n',this.value)" aria-label="Nombre del concepto"><button class="chip ${(S.off||{})[t+':'+c[0]]?'on':''}" onclick="toggleOff('${t}',${i})" aria-label="${(S.off||{})[t+':'+c[0]]?'Activar':'Desactivar'} ${esc(c[0])}">${(S.off||{})[t+':'+c[0]]?'▶ Activar':'⏸'}</button><button class="chip ${CARM===t+':'+i?'on':''}" aria-label="Eliminar ${esc(c[0])}" onclick="delCon('${t}',${i})">${CARM===t+':'+i?'¿Seguro?':'✕'}</button></div>`).join('')}<div class="f2" style="margin-top:6px"><input class="bi" id="ce-${t}" style="width:56px;text-align:center" maxlength="8" placeholder="🙂" aria-label="Icono del nuevo concepto"><input class="bi" id="cn-${t}" style="text-align:left;flex:1" maxlength="30" placeholder="Nuevo concepto" aria-label="Nombre del nuevo concepto"><button class="chip on" onclick="addCon('${t}')">＋ Añadir</button></div></div></details>`).join('')}`;
 }
 function addItem(k){const el=$('#new-'+k),n=el.value.trim(),a=S[k];if(!n||a.some(x=>x.toLowerCase()===n.toLowerCase()))return;a.push(n);save();render()}
 function renameItem(k,i,v){const a=S[k],o=a[i],n=v.trim(),f=k==='banks'?'bank':'mode',p=k==='banks'?'b':'m';if(!n||(n!==o&&a.some(x=>x.toLowerCase()===n.toLowerCase()))){render();return}a[i]=n;if(k==='banks'&&S.acc&&S.acc.a&&S.acc.a[o]){S.acc.a[n]=S.acc.a[o];delete S.acc.a[o]}S.tx.forEach(t=>{if(t[f]===o)t[f]=n;if(f==='bank'&&t.bank2===o)t.bank2=n});(S.rec||[]).forEach(r=>{if(r[f]===o)r[f]=n});const c=S.colors=S.colors||{};if(c[p+':'+o]){c[p+':'+n]=c[p+':'+o];delete c[p+':'+o]}save();render()}
@@ -909,7 +952,7 @@ function saveTx(){
  grab();
  const amount=pv(M.amount);
  if(!(amount>0)){$('#amt').focus();$('#amt').placeholder='Escribe un importe';return}
- const isExp=T[M.type].g==='exp',md=isExp?M.mode:(T[M.type].g==='inc'&&String(M.mode||'').toLowerCase()==='efectivo'?'Efectivo':''),bk=md.toLowerCase()==='efectivo'?'':M.bank;const o={type:M.type,cat:M.cat||CATS[M.type][0][0],amount:Math.round(amount*100)/100*(M.refund?-1:1),bank:bk,mode:md,date:M.date||defDate(),note:M.note.trim()},mo=M.mo||o.date.slice(0,7);
+ const isExp=T[M.type].g==='exp',md=isExp?M.mode:(T[M.type].g==='inc'&&String(M.mode||'').toLowerCase()==='efectivo'?'Efectivo':''),bk=md.toLowerCase()==='efectivo'?'':M.bank;const o={sell:T[M.type].g==='inv'&&!!M.sell,type:M.type,cat:M.cat||CATS[M.type][0][0],amount:Math.round(amount*100)/100*(M.refund?-1:1),bank:bk,mode:md,date:M.date||defDate(),note:M.note.trim()},mo=M.mo||o.date.slice(0,7);
  if(mo!==o.date.slice(0,7))o.mo=mo;
  if(M.id){const x=S.tx.find(x=>x.id===M.id);delete x.mo;Object.assign(x,o)}else{S.tx.push({id:Date.now(),...o})}
  V.y=+mo.slice(0,4);V.m=+mo.slice(5,7)-1;
